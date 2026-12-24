@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Bellkeeper · Temple donations</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 40 48" width="34" height="42" fill="currentColor" aria-hidden="true">
+    <path d="M16 9V6a4 4 0 1 1 8 0v3h-3V6a1 1 0 0 0-2 0v3zM8 15Q20 2 32 15Q20 18 8 15M8 17Q20 20 32 17L36 36Q20 40 4 36zM3 38q17 4 34 0l1 3q-18 5-36 0z"/>
+    <path d="M20 20q-3 3-3 6l-4-2q0 8 7 10 7-2 7-10l-4 2q0-3-3-6Z" fill="var(--paper)"/>
+    <circle cx="20" cy="28" r="2.6"/>
+  </svg>Bellkeeper<span class="seal" aria-hidden="true" lang="ko">보시</span></div>
+  <span class="brand-sub" id="sub"></span>
+  <div class="tools" id="tools"></div>
+</div></header>
+<main class="wrap">
+  <div class="intro" id="intro"></div>
+  <section class="statement">
+    <!--BELL-->
+    <div id="balance"></div>
+  </section>
+  <nav id="story" hidden></nav>
+  <div class="desk">
+    <section class="register">
+      <div id="tabs"></div>
+      <div id="filter" hidden><input type="search" id="query" maxlength="80" autocomplete="off" spellcheck="false"><button id="clear"></button></div>
+      <div id="rows"></div>
+      <div id="paging"></div>
+    </section>
+    <aside id="detail" tabindex="-1"></aside>
+  </div>
+  <footer id="foot"></footer>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<input type="file" accept=".json,application/json" id="file" hidden>
+<input type="file" accept=".json,application/json" id="progress" hidden>
+<div id="notice" role="status"></div>
+<noscript>Enable JavaScript to view Bellkeeper.</noscript>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

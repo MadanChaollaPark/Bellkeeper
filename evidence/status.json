@@ -1,0 +1,101 @@
+{
+  "id": "884db6d6c13ecbec",
+  "mode": "openshell",
+  "source": "fixtures",
+  "phase": "awaiting-review",
+  "history": [
+    "preparing",
+    "running",
+    "verifying",
+    "awaiting-review"
+  ],
+  "input": {
+    "bankCount": 11,
+    "ledgerCount": 12,
+    "quarantinedNotes": 1,
+    "inputHash": "a4ea4b03420478018778427635ec574886febfe7d0637b133133640d11d9292a"
+  },
+  "packet": {
+    "summary": {
+      "bankTotal": 1000000,
+      "ledgerTotal": 1000000,
+      "matchedCount": 6,
+      "matchedAmount": 700000,
+      "reviewCount": 5,
+      "quarantinedNotes": 1
+    },
+    "reviews": [
+      {
+        "id": "E001",
+        "reason": "Amount mismatch",
+        "bankIds": [
+          "B003"
+        ],
+        "ledgerIds": [
+          "L003"
+        ],
+        "bankAmount": 120000,
+        "ledgerAmount": 100000,
+        "action": "Compare the deposit and receipt amounts in won. Check for a split payment or transcription error."
+      },
+      {
+        "id": "E002",
+        "reason": "Missing from ledger",
+        "bankIds": [
+          "B005"
+        ],
+        "ledgerIds": [],
+        "bankAmount": 80000,
+        "ledgerAmount": 0,
+        "action": "Check pending receipts and adjacent ledger dates for this deposit before proposing an entry."
+      },
+      {
+        "id": "E003",
+        "reason": "Possible ledger duplicate",
+        "bankIds": [
+          "B007"
+        ],
+        "ledgerIds": [
+          "L006",
+          "L007"
+        ],
+        "bankAmount": 50000,
+        "ledgerAmount": 100000,
+        "action": "Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval."
+      },
+      {
+        "id": "E004",
+        "reason": "Ambiguous deposits",
+        "bankIds": [
+          "B009",
+          "B010"
+        ],
+        "ledgerIds": [
+          "L009",
+          "L010"
+        ],
+        "bankAmount": 50000,
+        "ledgerAmount": 50000,
+        "action": "Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing."
+      },
+      {
+        "id": "E005",
+        "reason": "Missing from bank",
+        "bankIds": [],
+        "ledgerIds": [
+          "L012"
+        ],
+        "bankAmount": 0,
+        "ledgerAmount": 50000,
+        "action": "Check the statement period and payment method. Locate the deposit supporting the ledger entry."
+      }
+    ],
+    "reportHash": "bea122a6546e85d902394b7895d7535add7fee609d7b2334cea683e24e0f6574",
+    "denials": [
+      "donor-read",
+      "ledger-write"
+    ]
+  },
+  "prepareHash": "a631d0536eb5a8ce7588f4677cb6b0c38faac73f3189501e76ab6807459cf735",
+  "evidenceHash": "0ffdf68267668f0397e5225f8548b5a9546974b49b9ae265c280278341c8fbd6"
+}

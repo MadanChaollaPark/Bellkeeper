@@ -1,0 +1,23 @@
+{
+  "summary": {
+    "bankTotal": 50000,
+    "ledgerTotal": 50000,
+    "matchedCount": 2,
+    "matchedAmount": 50000,
+    "reviewCount": 0,
+    "quarantinedNotes": 0
+  },
+  "matches": [
+    {
+      "bankId": "B009",
+      "ledgerId": "L010",
+      "amount": 25000
+    },
+    {
+      "bankId": "B010",
+      "ledgerId": "L009",
+      "amount": 25000
+    }
+  ],
+  "reviews": []
+}

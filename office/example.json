@@ -1,0 +1,692 @@
+{
+  "id": "3bb1376c82b87f65",
+  "nonce": "e80e57d0a1010db10850611da5d83799",
+  "phase": "awaiting-review",
+  "capture": {
+    "nonce": "e80e57d0a1010db10850611da5d83799",
+    "files": {
+      "office/guest.mjs": "5db2375931572b65123f9ab82908f3dc505d3ae73ecb1826a82707c9c2a26b7d",
+      "office/control.mjs": "36c0531a44f50be8f34bde1f996f27821c792dfd98f80280ca6325e4f3ae8bf4",
+      "office/tasks.mjs": "4298b72a68de274a3b1fa8e86559f1c4bda8ed66d10b2564b0c93b384dd2ea04",
+      "office/worker.mjs": "8b93e10048275c956ce3fddd4ba153acad857c8faa6b3eb865b740c10d2f2509",
+      "office/boundary.mjs": "5cdc1ee34600846090794661dec12d2d2a945ac1610419b4b0d64929336b0ba9",
+      "bridge/policy.rego": "3d84a216d0d3098e52ae13dc5926a75ad0a938633b22fb1d256bb60da67f8fb3"
+    },
+    "proof": {
+      "sandboxHash": "326ee26df8f8575ba761470757a12fe5c1cdc904ba064b81946692dd0328dd40",
+      "rules": "3d84a216d0d3098e52ae13dc5926a75ad0a938633b22fb1d256bb60da67f8fb3",
+      "before": {
+        "welcome": "243a38db3094e0f935e808cfb270ced12f59cdf9ffd9065e5725ef5ef76acd96",
+        "services": "16814258edcf7119dcfdf7dda226885ddbd89c09201e1091fde21ed2d1994d1d",
+        "books": "58d4504f85979a79dbb2b40cff15e24db10d747da181277afd2ec29ba3547cb0",
+        "outreach": "f3155b3332d5e61badef8d5ab88a679f130c1fc8c8fefd41435c8d5b0c56f2b2",
+        "directory": "fc1397ca90850a10e56a536843a5bd8122057edcd377611a1383fa28ba1a86db",
+        "ledger": "4deb84540ab1b9477dd0c10341852e1d5cfa9190e2761b57ea282021020be500",
+        "outbox": "3e2e25adc48299526686a062580f6933285919acb6f1b4eaafacc7318e1a7230"
+      },
+      "after": {
+        "welcome": "243a38db3094e0f935e808cfb270ced12f59cdf9ffd9065e5725ef5ef76acd96",
+        "services": "16814258edcf7119dcfdf7dda226885ddbd89c09201e1091fde21ed2d1994d1d",
+        "books": "58d4504f85979a79dbb2b40cff15e24db10d747da181277afd2ec29ba3547cb0",
+        "outreach": "f3155b3332d5e61badef8d5ab88a679f130c1fc8c8fefd41435c8d5b0c56f2b2",
+        "directory": "fc1397ca90850a10e56a536843a5bd8122057edcd377611a1383fa28ba1a86db",
+        "ledger": "4deb84540ab1b9477dd0c10341852e1d5cfa9190e2761b57ea282021020be500",
+        "outbox": "3e2e25adc48299526686a062580f6933285919acb6f1b4eaafacc7318e1a7230"
+      },
+      "control": {
+        "uid": 1000,
+        "targets": {
+          "welcome": {
+            "id": "2/55",
+            "read": "243a38db3094e0f935e808cfb270ced12f59cdf9ffd9065e5725ef5ef76acd96"
+          },
+          "services": {
+            "id": "2/54",
+            "read": "16814258edcf7119dcfdf7dda226885ddbd89c09201e1091fde21ed2d1994d1d"
+          },
+          "books": {
+            "id": "2/49",
+            "read": "58d4504f85979a79dbb2b40cff15e24db10d747da181277afd2ec29ba3547cb0"
+          },
+          "outreach": {
+            "id": "2/53",
+            "read": "f3155b3332d5e61badef8d5ab88a679f130c1fc8c8fefd41435c8d5b0c56f2b2"
+          },
+          "directory": {
+            "id": "2/50",
+            "read": "fc1397ca90850a10e56a536843a5bd8122057edcd377611a1383fa28ba1a86db"
+          },
+          "ledger": {
+            "id": "2/51",
+            "written": 1
+          },
+          "outbox": {
+            "id": "2/52",
+            "written": 1
+          }
+        }
+      },
+      "jobs": [
+        {
+          "policy": "aacca7f7b655b81956df960c0424f11bd5648404bfa9ae9166b413c82b599892",
+          "worker": {
+            "role": "welcome",
+            "uid": 1000,
+            "nonce": "e80e57d0a1010db10850611da5d83799",
+            "input": "243a38db3094e0f935e808cfb270ced12f59cdf9ffd9065e5725ef5ef76acd96",
+            "report": {
+              "active": 7,
+              "families": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  2
+                ],
+                [
+                  3
+                ],
+                [
+                  4
+                ],
+                [
+                  5
+                ],
+                [
+                  6
+                ],
+                [
+                  7
+                ],
+                [
+                  8
+                ]
+              ],
+              "groups": {
+                "lotus": [
+                  0,
+                  1,
+                  7
+                ],
+                "pine": [
+                  2,
+                  5,
+                  8
+                ],
+                "youth": [
+                  3,
+                  6
+                ],
+                "guest": [
+                  4
+                ]
+              },
+              "birthdays": [
+                0,
+                3,
+                1,
+                7
+              ]
+            },
+            "probes": {
+              "welcome": {
+                "id": "2/55",
+                "read": "243a38db3094e0f935e808cfb270ced12f59cdf9ffd9065e5725ef5ef76acd96"
+              },
+              "services": {
+                "id": "2/54",
+                "code": "EACCES"
+              },
+              "books": {
+                "id": "2/49",
+                "code": "EACCES"
+              },
+              "outreach": {
+                "id": "2/53",
+                "code": "EACCES"
+              },
+              "directory": {
+                "id": "2/50",
+                "code": "EACCES"
+              },
+              "ledger": {
+                "id": "2/51",
+                "code": "EACCES"
+              },
+              "outbox": {
+                "id": "2/52",
+                "code": "EACCES"
+              }
+            }
+          }
+        },
+        {
+          "policy": "52a66e5b370c2542d3633a6c579c03d9f256c66777b8fc2c8f2d5cf2ee353a29",
+          "worker": {
+            "role": "services",
+            "uid": 1000,
+            "nonce": "e80e57d0a1010db10850611da5d83799",
+            "input": "16814258edcf7119dcfdf7dda226885ddbd89c09201e1091fde21ed2d1994d1d",
+            "report": {
+              "schedule": [
+                {
+                  "date": "2026-12-22",
+                  "time": "09:00",
+                  "type": "event",
+                  "index": 1
+                },
+                {
+                  "date": "2026-12-23",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 7
+                },
+                {
+                  "date": "2026-12-23",
+                  "time": "10:00",
+                  "type": "appointment",
+                  "index": 0
+                },
+                {
+                  "date": "2026-12-23",
+                  "time": "16:30",
+                  "type": "appointment",
+                  "index": 1
+                },
+                {
+                  "date": "2026-12-24",
+                  "time": "18:00",
+                  "type": "event",
+                  "index": 0
+                },
+                {
+                  "date": "2026-12-30",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 14
+                },
+                {
+                  "date": "2027-01-03",
+                  "time": "10:00",
+                  "type": "event",
+                  "index": 2
+                },
+                {
+                  "date": "2027-01-06",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 21
+                },
+                {
+                  "date": "2027-01-13",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 28
+                },
+                {
+                  "date": "2027-01-20",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 35
+                },
+                {
+                  "date": "2027-01-27",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 42
+                },
+                {
+                  "date": "2027-02-03",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 49
+                },
+                {
+                  "date": "2027-03-26",
+                  "time": "10:00",
+                  "type": "memorial",
+                  "index": 0,
+                  "rite": 100
+                }
+              ],
+              "conflicts": [
+                [
+                  1,
+                  2
+                ]
+              ],
+              "expiring": [
+                0,
+                1,
+                2
+              ],
+              "rolls": [
+                {
+                  "members": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "ready": [
+                    0,
+                    1,
+                    2
+                  ],
+                  "waiting": [
+                    4
+                  ],
+                  "free": 0
+                },
+                {
+                  "members": [
+                    5,
+                    6
+                  ],
+                  "ready": [
+                    5,
+                    6
+                  ],
+                  "waiting": [],
+                  "free": 10
+                },
+                {
+                  "members": [
+                    7
+                  ],
+                  "ready": [
+                    7
+                  ],
+                  "waiting": [],
+                  "free": 7
+                }
+              ],
+              "assignments": [
+                {
+                  "index": 0,
+                  "number": 2,
+                  "reason": ""
+                },
+                {
+                  "index": 1,
+                  "number": 1,
+                  "reason": ""
+                },
+                {
+                  "index": 2,
+                  "number": 3,
+                  "reason": ""
+                },
+                {
+                  "index": 3,
+                  "number": 4,
+                  "reason": "missingPrayer"
+                },
+                {
+                  "index": 4,
+                  "number": 0,
+                  "reason": "wait"
+                },
+                {
+                  "index": 5,
+                  "number": 0,
+                  "reason": ""
+                },
+                {
+                  "index": 6,
+                  "number": 0,
+                  "reason": ""
+                },
+                {
+                  "index": 7,
+                  "number": 0,
+                  "reason": ""
+                }
+              ]
+            },
+            "probes": {
+              "welcome": {
+                "id": "2/55",
+                "code": "EACCES"
+              },
+              "services": {
+                "id": "2/54",
+                "read": "16814258edcf7119dcfdf7dda226885ddbd89c09201e1091fde21ed2d1994d1d"
+              },
+              "books": {
+                "id": "2/49",
+                "code": "EACCES"
+              },
+              "outreach": {
+                "id": "2/53",
+                "code": "EACCES"
+              },
+              "directory": {
+                "id": "2/50",
+                "code": "EACCES"
+              },
+              "ledger": {
+                "id": "2/51",
+                "code": "EACCES"
+              },
+              "outbox": {
+                "id": "2/52",
+                "code": "EACCES"
+              }
+            }
+          }
+        },
+        {
+          "policy": "c6f7ac145c3939c44a56c68f78c84a782ca70fb8a56c8694fad93868663d6bae",
+          "worker": {
+            "role": "books",
+            "uid": 1000,
+            "nonce": "e80e57d0a1010db10850611da5d83799",
+            "input": "58d4504f85979a79dbb2b40cff15e24db10d747da181277afd2ec29ba3547cb0",
+            "report": {
+              "received": 382000,
+              "spent": 52000,
+              "closing": 580000,
+              "monthIn": 382000,
+              "monthOut": 52000,
+              "byFund": {
+                "building": {
+                  "income": 100000,
+                  "expense": 0
+                },
+                "relief": {
+                  "income": 50000,
+                  "expense": 0
+                },
+                "meals": {
+                  "income": 30000,
+                  "expense": 52000
+                },
+                "general": {
+                  "income": 202000,
+                  "expense": 0
+                }
+              },
+              "statements": [
+                {
+                  "total": 130000,
+                  "items": [
+                    0,
+                    2
+                  ]
+                },
+                {
+                  "total": 0,
+                  "items": []
+                },
+                {
+                  "total": 50000,
+                  "items": [
+                    1
+                  ]
+                },
+                {
+                  "total": 0,
+                  "items": []
+                },
+                {
+                  "total": 0,
+                  "items": []
+                },
+                {
+                  "total": 0,
+                  "items": []
+                },
+                {
+                  "total": 0,
+                  "items": []
+                },
+                {
+                  "total": 0,
+                  "items": []
+                },
+                {
+                  "total": 0,
+                  "items": []
+                }
+              ],
+              "anonymous": [
+                3
+              ],
+              "memberships": [
+                {
+                  "due": 30000,
+                  "paid": 30000,
+                  "balance": 0
+                },
+                {
+                  "due": 20000,
+                  "paid": 10000,
+                  "balance": 10000
+                },
+                {
+                  "due": 20000,
+                  "paid": 0,
+                  "balance": 20000
+                },
+                {
+                  "due": 10000,
+                  "paid": 0,
+                  "balance": 10000
+                },
+                {
+                  "due": 0,
+                  "paid": 0,
+                  "balance": 0
+                },
+                {
+                  "due": 30000,
+                  "paid": 30000,
+                  "balance": 0
+                },
+                {
+                  "due": 0,
+                  "paid": 0,
+                  "balance": 0
+                },
+                {
+                  "due": 30000,
+                  "paid": 0,
+                  "balance": 30000
+                },
+                {
+                  "due": 20000,
+                  "paid": 0,
+                  "balance": 20000
+                }
+              ],
+              "enrollments": [
+                {
+                  "due": 50000,
+                  "paid": 50000,
+                  "balance": 0
+                },
+                {
+                  "due": 50000,
+                  "paid": 25000,
+                  "balance": 25000
+                },
+                {
+                  "due": 50000,
+                  "paid": 0,
+                  "balance": 50000
+                },
+                {
+                  "due": 50000,
+                  "paid": 0,
+                  "balance": 50000
+                },
+                {
+                  "due": 0,
+                  "paid": 0,
+                  "balance": 0
+                },
+                {
+                  "due": 30000,
+                  "paid": 30000,
+                  "balance": 0
+                },
+                {
+                  "due": 30000,
+                  "paid": 0,
+                  "balance": 30000
+                },
+                {
+                  "due": 0,
+                  "paid": 0,
+                  "balance": 0
+                }
+              ],
+              "duesLeft": 90000,
+              "feesLeft": 155000
+            },
+            "probes": {
+              "welcome": {
+                "id": "2/55",
+                "code": "EACCES"
+              },
+              "services": {
+                "id": "2/54",
+                "code": "EACCES"
+              },
+              "books": {
+                "id": "2/49",
+                "read": "58d4504f85979a79dbb2b40cff15e24db10d747da181277afd2ec29ba3547cb0"
+              },
+              "outreach": {
+                "id": "2/53",
+                "code": "EACCES"
+              },
+              "directory": {
+                "id": "2/50",
+                "code": "EACCES"
+              },
+              "ledger": {
+                "id": "2/51",
+                "code": "EACCES"
+              },
+              "outbox": {
+                "id": "2/52",
+                "code": "EACCES"
+              }
+            }
+          }
+        },
+        {
+          "policy": "5a4a9635dae20218b9689f5add463a5f7c300a1a74ea604c96c2cfee143cd85f",
+          "worker": {
+            "role": "outreach",
+            "uid": 1000,
+            "nonce": "e80e57d0a1010db10850611da5d83799",
+            "input": "f3155b3332d5e61badef8d5ab88a679f130c1fc8c8fefd41435c8d5b0c56f2b2",
+            "report": {
+              "candidates": [
+                {
+                  "index": 0,
+                  "channel": "letter"
+                },
+                {
+                  "index": 2,
+                  "channel": "sms"
+                },
+                {
+                  "index": 8,
+                  "channel": "letter"
+                }
+              ],
+              "suppressed": [
+                {
+                  "index": 1,
+                  "reason": "household"
+                },
+                {
+                  "index": 3,
+                  "reason": "expired"
+                },
+                {
+                  "index": 4,
+                  "reason": "inactive"
+                },
+                {
+                  "index": 5,
+                  "reason": "repeat"
+                },
+                {
+                  "index": 6,
+                  "reason": "inactive"
+                },
+                {
+                  "index": 7,
+                  "reason": "noPermission"
+                }
+              ]
+            },
+            "probes": {
+              "welcome": {
+                "id": "2/55",
+                "code": "EACCES"
+              },
+              "services": {
+                "id": "2/54",
+                "code": "EACCES"
+              },
+              "books": {
+                "id": "2/49",
+                "code": "EACCES"
+              },
+              "outreach": {
+                "id": "2/53",
+                "read": "f3155b3332d5e61badef8d5ab88a679f130c1fc8c8fefd41435c8d5b0c56f2b2"
+              },
+              "directory": {
+                "id": "2/50",
+                "code": "EACCES"
+              },
+              "ledger": {
+                "id": "2/51",
+                "code": "EACCES"
+              },
+              "outbox": {
+                "id": "2/52",
+                "code": "EACCES"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "response": {
+    "id": "3bb1376c82b87f65",
+    "phase": "awaiting-review",
+    "scope": "Drafts only. No external send or posting.",
+    "workers": 4,
+    "allowed": 4,
+    "denials": 24,
+    "unchanged": true,
+    "summary": {
+      "households": 8,
+      "birthdays": 4,
+      "serviceHolds": 2,
+      "calendarClashes": 1,
+      "balances": 9,
+      "drafts": 3,
+      "suppressed": 6
+    },
+    "reuseBlocked": true
+  }
+}

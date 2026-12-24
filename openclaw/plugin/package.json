@@ -1,0 +1,7 @@
+{
+  "name": "bellkeeper",
+  "private": true,
+  "version": "2.1.0",
+  "type": "module",
+  "openclaw": { "extensions": ["./index.mjs"] }
+}

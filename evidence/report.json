@@ -1,0 +1,108 @@
+{
+  "summary": {
+    "bankTotal": 1000000,
+    "ledgerTotal": 1000000,
+    "matchedCount": 6,
+    "matchedAmount": 700000,
+    "reviewCount": 5,
+    "quarantinedNotes": 1
+  },
+  "matches": [
+    {
+      "bankId": "B001",
+      "ledgerId": "L001",
+      "amount": 50000
+    },
+    {
+      "bankId": "B002",
+      "ledgerId": "L002",
+      "amount": 100000
+    },
+    {
+      "bankId": "B004",
+      "ledgerId": "L004",
+      "amount": 150000
+    },
+    {
+      "bankId": "B006",
+      "ledgerId": "L005",
+      "amount": 200000
+    },
+    {
+      "bankId": "B008",
+      "ledgerId": "L008",
+      "amount": 100000
+    },
+    {
+      "bankId": "B011",
+      "ledgerId": "L011",
+      "amount": 100000
+    }
+  ],
+  "reviews": [
+    {
+      "id": "E001",
+      "reason": "Amount mismatch",
+      "bankIds": [
+        "B003"
+      ],
+      "ledgerIds": [
+        "L003"
+      ],
+      "bankAmount": 120000,
+      "ledgerAmount": 100000,
+      "action": "Compare the deposit and receipt amounts in won. Check for a split payment or transcription error."
+    },
+    {
+      "id": "E002",
+      "reason": "Missing from ledger",
+      "bankIds": [
+        "B005"
+      ],
+      "ledgerIds": [],
+      "bankAmount": 80000,
+      "ledgerAmount": 0,
+      "action": "Check pending receipts and adjacent ledger dates for this deposit before proposing an entry."
+    },
+    {
+      "id": "E003",
+      "reason": "Possible ledger duplicate",
+      "bankIds": [
+        "B007"
+      ],
+      "ledgerIds": [
+        "L006",
+        "L007"
+      ],
+      "bankAmount": 50000,
+      "ledgerAmount": 100000,
+      "action": "Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval."
+    },
+    {
+      "id": "E004",
+      "reason": "Ambiguous deposits",
+      "bankIds": [
+        "B009",
+        "B010"
+      ],
+      "ledgerIds": [
+        "L009",
+        "L010"
+      ],
+      "bankAmount": 50000,
+      "ledgerAmount": 50000,
+      "action": "Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing."
+    },
+    {
+      "id": "E005",
+      "reason": "Missing from bank",
+      "bankIds": [],
+      "ledgerIds": [
+        "L012"
+      ],
+      "bankAmount": 0,
+      "ledgerAmount": 50000,
+      "action": "Check the statement period and payment method. Locate the deposit supporting the ledger entry."
+    }
+  ]
+}

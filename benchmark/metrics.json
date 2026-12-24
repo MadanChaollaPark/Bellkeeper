@@ -1,0 +1,29 @@
+{
+  "synthetic": true,
+  "rowsPerSide": 1200,
+  "wonPerSide": 46560000,
+  "asGenerated": {
+    "verifiedPairs": 1008,
+    "matchedWon": 35280000,
+    "reviewRowsPerSide": 192,
+    "reviewGroups": 168,
+    "reasons": {
+      "Amount mismatch": 48,
+      "Reused reference": 24,
+      "Ambiguous deposits": 24,
+      "Missing reference": 24,
+      "Missing from ledger": 24,
+      "Missing from bank": 24
+    }
+  },
+  "allReferencesBlank": {
+    "verifiedPairs": 0,
+    "matchedWon": 0,
+    "reviewRowsPerSide": 1200,
+    "reviewGroups": 312,
+    "reasons": {
+      "Ambiguous deposits": 168,
+      "Missing reference": 144
+    }
+  }
+}

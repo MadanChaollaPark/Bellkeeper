@@ -1,0 +1,82 @@
+{
+  "dispatch": {
+    "id": "884db6d6c13ecbec",
+    "phase": "awaiting-review",
+    "mode": "openshell",
+    "blocked": [
+      "donor-read",
+      "ledger-write"
+    ],
+    "scope": "Review locally. No delivery decision or ledger change."
+  },
+  "brief": {
+    "id": "884db6d6c13ecbec",
+    "phase": "awaiting-review",
+    "mode": "openshell",
+    "denials": [
+      "donor-read",
+      "ledger-write"
+    ],
+    "headline": "Differences cancel out. Review both sides.",
+    "bankOver": 100000,
+    "ledgerOver": 100000,
+    "net": 0,
+    "zeroCases": 1,
+    "reviewCount": 5,
+    "eligible": 1,
+    "cases": [
+      {
+        "caseId": "E002",
+        "reason": "Missing from ledger",
+        "bankMinusLedger": 80000,
+        "bankRows": 1,
+        "ledgerRows": 0,
+        "requestEligible": false,
+        "task": "missing",
+        "next": "Check the statement period and adjacent posting dates."
+      },
+      {
+        "caseId": "E003",
+        "reason": "Possible ledger duplicate",
+        "bankMinusLedger": -50000,
+        "bankRows": 1,
+        "ledgerRows": 2,
+        "requestEligible": false,
+        "task": "duplicate",
+        "next": "Check import history and the original receipts. Keep both copies while investigating."
+      },
+      {
+        "caseId": "E005",
+        "reason": "Missing from bank",
+        "bankMinusLedger": -50000,
+        "bankRows": 0,
+        "ledgerRows": 1,
+        "requestEligible": false,
+        "task": "missing",
+        "next": "Check the statement period and adjacent posting dates."
+      },
+      {
+        "caseId": "E001",
+        "reason": "Amount mismatch",
+        "bankMinusLedger": 20000,
+        "bankRows": 1,
+        "ledgerRows": 1,
+        "requestEligible": false,
+        "task": "compare",
+        "next": "Compare the original amount, date and receipt."
+      },
+      {
+        "caseId": "E004",
+        "reason": "Ambiguous deposits",
+        "bankMinusLedger": 0,
+        "bankRows": 2,
+        "ledgerRows": 2,
+        "requestEligible": true,
+        "task": "slip",
+        "next": "Request independent slip references before pairing."
+      }
+    ],
+    "remaining": 0
+  },
+  "reuseBlocked": true
+}

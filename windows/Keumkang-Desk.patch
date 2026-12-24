@@ -1,0 +1,2494 @@
+diff --git a/Bellkeeper.cs b/Bellkeeper.cs
+new file mode 100644
+index 0000000..b104b10
+--- /dev/null
++++ b/Bellkeeper.cs
+@@ -0,0 +1,147 @@
++using System.Diagnostics;
++using System.Reflection;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using System.Text.RegularExpressions;
++
++namespace KeumkangDesk;
++
++internal sealed partial class Store
++{
++    // One immutable cut of the native ledger. Omit every free-text field,
++    // primary key, address, prayer and external reference before the IPC boundary.
++    internal byte[] PracticeProjection(Bellkeeper.Request expected,string book)
++    {
++        lock(gate){
++            if(!Bellkeeper.Enabled || instance!=book || expected.Version!=version || expected.Day!=Util.Today)
++                throw new DeskError("장부가 바뀌었습니다. 새로 고침 후 다시 확인하세요.",409);
++            var active=rows.Values.Where(x=>!x.Deleted).OrderBy(x=>x.Rev).ToArray();
++            var families=new Dictionary<string,int>();
++            var recipients=new Dictionary<string,int>();
++            static int Index(Dictionary<string,int> d,string key){
++                if(!d.TryGetValue(key,out int index))d[key]=index=d.Count+1;
++                return index;
++            }
++            var people=active.Where(x=>x.Kind=="member").Select(x=>{
++                var family=Index(families,x.Link??x.Id);
++                var mail=x.AllowPost==true && x.AddressUnknown!=true && !string.IsNullOrWhiteSpace(x.Address);
++                int address=mail?Index(recipients,Regex.Replace(x.Address!.Normalize(NormalizationForm.FormKC),@"\s","").ToLowerInvariant()):0;
++                return new {family,address};
++            }).ToArray();
++            var payments=active.Where(x=>x.Kind=="ledger"&&x.Day==expected.Day)
++                .Select(x=>new {expense=x.Flow=="out",x.Amount}).ToArray();
++            var plans=active.Where(x=>x.Kind=="plan"&&x.Day==expected.Day&&!string.IsNullOrWhiteSpace(x.Time))
++                .Select(x=>x.Time!).ToArray();
++            if(people.Length>250||payments.Length>1200||plans.Length>150||payments.Any(x=>x.Amount<1||x.Amount>9999999999L))
++                throw new DeskError("연습용 검증 한도를 초과했습니다. 신도 250명, 당일 거래 1,200건, 시간 일정 150건까지 지원합니다.",422);
++            return JsonSerializer.SerializeToUtf8Bytes(new {expected.Day,people,payments,plans},Util.Json);
++        }
++    }
++}
++
++internal sealed class Bellkeeper(Store store)
++{
++#if BELLKEEPER_DEMO
++    internal static bool Enabled=>true;
++#else
++    internal static bool Enabled=>false;
++#endif
++    internal record Request(long Version,string Day);
++    record Host(string Root,string Runner,string NodeHash,string RunnerHash,Dictionary<string,string> TraceHashes);
++    static readonly string Link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Bellkeeper","desk-runtime-live.json");
++    static readonly string[] TraceFiles=["trace.mjs","live/adapter.mjs","live/guest.mjs","live/host.mjs"];
++    static Host? Configuration(){
++        if(!Enabled||!File.Exists(Link))return null;
++        try{
++            var cfg=JsonSerializer.Deserialize<Host>(File.ReadAllBytes(Link),Util.Json);
++            if(cfg==null||!Local(cfg.Root)||!Local(cfg.Runner)||!File.Exists(cfg.Runner)||!File.Exists(Node(cfg))||
++                !File.Exists(Path.Combine(cfg.Root,".claw-lab","node_modules","openclaw","openclaw.mjs"))||
++                !File.Exists(Path.Combine(cfg.Root,".lab","base.cpio")))return null;
++            return cfg;
++        }catch{return null;}
++    }
++    static bool Local(string path)=>Path.IsPathFullyQualified(path)&&!path.StartsWith('\\')&&!path.StartsWith('/');
++    static string Node(Host cfg)=>Path.Combine(cfg.Root,".claw-lab","node-v24.24.0-win-x64","node.exe");
++    static bool Matches(string path,string hash){
++        using var file=File.OpenRead(path);
++        return Convert.ToHexString(SHA256.HashData(file)).Equals(hash,StringComparison.OrdinalIgnoreCase);
++    }
++    internal static bool Available=>Configuration()!=null;
++    readonly SemaphoreSlim once=new(1,1);
++
++    internal async Task<object> Verify(Request request,string book,CancellationToken closed,CancellationToken stopping,Func<JsonElement,Task>? progress=null)
++    {
++        if(!await once.WaitAsync(0,closed))throw new DeskError("확인이 진행 중입니다.",409);
++        try{
++            var cut=store.PracticeProjection(request,book);
++            var cfg=Configuration();
++            if(cfg==null||!Matches(cfg.Runner,cfg.RunnerHash)||!Matches(Node(cfg),cfg.NodeHash)||
++                cfg.TraceHashes==null||TraceFiles.Any(f=>!cfg.TraceHashes.TryGetValue(f,out var hash)||
++                    !Matches(Path.Combine(Path.GetDirectoryName(cfg.Runner)!,f),hash)))
++                throw new DeskError("이 PC의 검증 도구를 확인할 수 없습니다. 기록 화면은 계속 이용할 수 있습니다.",503);
++            var start=new ProcessStartInfo(Node(cfg)){
++                WorkingDirectory=cfg.Root,UseShellExecute=false,CreateNoWindow=true,
++                RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
++            };
++            start.ArgumentList.Add(cfg.Runner);
++            start.Environment.Clear();
++            foreach(var name in new[]{"SystemRoot","WINDIR","TEMP","TMP","PATH","ComSpec","PATHEXT","LOCALAPPDATA"})
++                start.Environment[name]=Environment.GetEnvironmentVariable(name);
++            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(closed,stopping);
++            timeout.CancelAfter(TimeSpan.FromMinutes(5));
++            var token=timeout.Token;
++            using var proc=Process.Start(start)??throw new DeskError("검증을 시작할 수 없습니다.",503);
++            using var kill=token.Register(()=>{try{proc.Kill(true);}catch{}});
++            var output=proc.StandardOutput.ReadToEndAsync(token);
++            async Task ReadEvents(){
++                int n=0;
++                try{
++                    while(await proc.StandardError.ReadLineAsync(token) is {} line){
++                        if(!line.StartsWith("BK ",StringComparison.Ordinal))continue;
++                        if(line.Length>2048||++n>16)throw new InvalidDataException();
++                        var item=JsonSerializer.Deserialize<JsonElement>(line[3..]);
++                        if(progress!=null)await progress(item);
++                    }
++                    if(n!=16)throw new DeskError("검증 기록이 완전하지 않습니다.",503);
++                }catch{try{proc.Kill(true);}catch{}throw;}
++            }
++            var err=ReadEvents();
++            await proc.StandardInput.BaseStream.WriteAsync(cut,token);
++            proc.StandardInput.Close();
++            await proc.WaitForExitAsync(token);
++            await err;
++            string json=await output;
++            if(proc.ExitCode!=0 || json.Length>16000)
++                throw new DeskError("검증을 마치지 못했습니다. 미검증 상태를 유지합니다.",503);
++            var report=JsonSerializer.Deserialize<JsonElement>(json);
++            if(report.GetProperty("denials").GetInt32()!=24||report.GetProperty("allowed").GetInt32()!=4||
++               !report.GetProperty("unchanged").GetBoolean()||report.GetProperty("workers").GetInt32()!=4)
++                throw new DeskError("검증 결과가 일치하지 않습니다.",409);
++            // Even private edits that leave the projection identical invalidate this run.
++            if(!store.PracticeProjection(request,book).AsSpan().SequenceEqual(cut))
++                throw new DeskError("검증하는 동안 장부가 변경되었습니다.",409);
++            return new {request.Version,request.Day,report};
++        }finally{once.Release();}
++    }
++
++    // Immutable synthetic replays, served without any local records or session values.
++    internal static IResult Media(HttpContext ctx,string path){
++        var asset=path switch {
++            "/bellkeeper/office"=>"Office","/bellkeeper/bank"=>"Bank","/bellkeeper/film.mp4"=>"Movie",
++            "/bellkeeper/ko.vtt"=>"Korean","/bellkeeper/en.vtt"=>"English",_=>null
++        };
++        if(asset==null)return Results.NotFound();
++        var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Demo."+asset);
++        if(stream==null)return Results.NotFound();
++        if(asset=="Movie")return Results.Stream(stream,"video/mp4",enableRangeProcessing:true);
++        using var reader=new StreamReader(stream,Encoding.UTF8);
++        string s=reader.ReadToEnd().ReplaceLineEndings("\n");
++        if(asset is "Korean" or "English")
++            return Results.Text("WEBVTT\n\n"+Regex.Replace(s,@"(?<=\d\d:\d\d:\d\d),(?=\d\d\d)",".").Trim()+"\n","text/vtt");
++        var scripts=Regex.Matches(s,"<script>(.*?)</script>",RegexOptions.Singleline)
++            .Select(m=>"'sha256-"+Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(m.Groups[1].Value)))+"'");
++        ctx.Response.Headers["Content-Security-Policy"]="default-src 'none'; script-src "+string.Join(" ",scripts)+"; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'none'";
++        return Results.Text(s,"text/html; charset=utf-8");
++    }
++}
+diff --git a/Bellkeeper/English.md b/Bellkeeper/English.md
+new file mode 100644
+index 0000000..18df404
+--- /dev/null
++++ b/Bellkeeper/English.md
+@@ -0,0 +1,28 @@
++# Bellkeeper English for Keumkang Desk
++
++The Windows presentation binary runs an isolated Haeju 2.2.0 practice book. The build keeps the native SQLite Store, one-time save references, request revisions, balance checks, local browser session and OpenClaw / OpenShell runner. It includes English screens for the six office sections and the Bellkeeper console. This is a focused demo. Administration, legacy migration, networking and live temple records stay outside the English edition.
++
++## Build
++
++Apply the integration patch against Keumkang-Desk commit `e10e94ab775408a7b513769dd20d2e866ab1175e`. Use the same Windows x64 SDK, locked restore and Bellkeeper 2.1 assets described in [the live integration guide](README.md). The asset directory must contain Bellkeeper.html, Reconciliation.html, Bellkeeper.mp4, Bellkeeper.srt and Bellkeeper.ko.srt. Use trusted local files.
++
++```powershell
++dotnet restore --locked-mode
++dotnet publish KeumkangDesk.csproj -c Release --no-restore -r win-x64 --self-contained -p:BellkeeperDemo=true -p:BellkeeperEnglish=true -p:BellkeeperAssets=C:\path\to\Bellkeeper -o artifacts\english
++```
++
++Keep the repository's Notices folder with the executable. The default production build and the Korean presentation build use their own home page. The English executable uses a distinct tray instance and practice folder. Both Live editions read the same user-specific runtime registration. Register once on a new host as described in [the operator guide](English.txt).
++
++## Test
++
++Use Node.js with playwright-core and Chrome. The tests open only temporary practice books. To use a local Playwright distribution, set BELL_PLAYWRIGHT to its index.mjs path.
++
++```powershell
++$env:EXE=(Resolve-Path .\artifacts\english\Bellkeeper-English.exe).Path
++node Tests/bellkeeper-english.mjs
++$env:BELL_LIVE='1'
++$env:BELL_AGAIN='1'
++node Tests/bellkeeper-english.mjs
++```
++
++The first run checks the English pages, form labels, film default captions, responsive layout, new records, payment limits and persistence. The second requires the local runtime. It verifies the sandbox report, records a partial payment, adds an appointment conflict, opts a fictional household into mail, and adds an expense. The next report must show one conflict, one postal draft and ₩591,000 net. No message is sent.
+diff --git a/Bellkeeper/English.txt b/Bellkeeper/English.txt
+new file mode 100644
+index 0000000..6a27af4
+--- /dev/null
++++ b/Bellkeeper/English.txt
+@@ -0,0 +1,64 @@
++Bellkeeper English   /   Keumkang Desk 2.2.0
++Windows x64  ·  Practice edition
++
++Double-click Bellkeeper-English.exe. On the prepared PC, use the desktop
++shortcut named Bellkeeper English. The window opens in your default browser.
++No sign-in is needed. Use only fictional information.
++
++The English practice edition covers member and household lookup, memorials,
++requests, event registration, scheduling, cashbook entries, postal consent,
++and the live Bellkeeper checks. Administrative tools, migration and live
++temple data are outside this edition. The Korean app stays separate.
++
++For an audience
++
++1. Open Bellkeeper. Point out 16 members, 15 households and the ₩300,000
++   still due. The cashbook shows ₩566,000 net.
++2. Select Run protected check and Allow once. OpenClaw starts four jobs.
++   Wait for Verified. A cold start can take a couple of minutes.
++3. Select Inspect denials. The control could write one byte to the test
++   outbox. Under NVIDIA OpenShell the same attempt returns EACCES.
++   The user ID and file ID match. The control write was reversed.
++   Open policy.yaml to see the exact access rules.
++4. Under Outstanding requests, choose Payment on the first row, enter
++   30000 and save. Close the cashbook detail. Net income is now ₩596,000
++   and ₩270,000 remains outstanding. The old check has expired.
++5. Run the check again to confirm the new balance. No money moves, and no
++   messages are sent. Try adding a 10:30 appointment to create a conflict.
++
++To start fresh, right-click Bellkeeper English near the Windows clock.
++Select Exit Bellkeeper English and reopen the shortcut. Closing just the
++tab keeps this book open. Previous practice books remain on this PC in
++%LOCALAPPDATA%\Bellkeeper\KeumkangEnglishPractice.
++
++The companion Bellkeeper-English.mp4 shows the English screens. It is a
++silent, captioned walkthrough with shortened waits. Watch demo inside the
++app plays a separate narrated example. The two interactive recordings in
++the dashboard are independent examples and never verify the current book.
++
++On another PC
++
++Without the optional runtime you can still open the practice book, record
++practice entries, play the film and open the interactive examples. Live
++verification is only available with a trusted local OpenClaw and OpenShell
++runtime. If Bellkeeper Live is already configured, this edition reuses it.
++Keep its runtime and runner files in place. Do not register a second copy.
++
++To enable live checks on a new PC, extract the entire English kit to a
++permanent local folder such as C:\BKEnglish. Use Node.js 22.13 or later,
++curl.exe, tar.exe, a disk supporting hard links and junctions, and at least
++2 GiB each of available disk space and RAM. Setup downloads dependencies.
++Run these PowerShell commands from the extracted kit folder.
++
++  Expand-Archive -LiteralPath .\Bellkeeper-source.zip -DestinationPath .\runtime
++  Set-Location .\runtime
++  node lab/setup.mjs
++  node openclaw/judge.mjs setup
++  node judge/doctor.mjs --require-live
++  node ..\Bellkeeper\connect.mjs .
++  Set-Location ..
++
++Reopen the app. The runtime is registered for this Windows user. A fresh
++check uses the local OpenShell 0.0.116 workload supervisor in a disconnected
++Linux guest. A trusted host and launcher are assumed. Exported logs are
++unsigned. This is a practice demonstration, not a production deployment.
+diff --git a/Bellkeeper/README.md b/Bellkeeper/README.md
+new file mode 100644
+index 0000000..994526d
+--- /dev/null
++++ b/Bellkeeper/README.md
+@@ -0,0 +1,67 @@
++# Bellkeeper Live for Keumkang-Desk
++
++This adds a **practice-only** dashboard to 해주 종무실 2.2.0. It uses the existing Store, browser session, payments, event records and screen lock. The production build stays on its original startup path. There is no installer, cloud account, posted payment or outbound notice from the plugin.
++
++## Reproduce
++
++Use Windows x64 and a .NET 10 SDK. The tested source starts at [Keumkang-Desk e10e94a](https://github.com/MadanChaollaPark/Keumkang-Desk/tree/e10e94ab775408a7b513769dd20d2e866ab1175e). Apply the integration patch from that repository root if the changes are not present. Extract the Bellkeeper 2.1 judge kit to a trusted directory and use the directory containing the HTML, MP4 and SRT files as the asset directory.
++
++```powershell
++dotnet restore --locked-mode
++dotnet publish KeumkangDesk.csproj --no-restore -c Release -r win-x64 --self-contained -p:BellkeeperDemo=true "-p:BellkeeperAssets=C:\path\to\kit" -o dist\presentation
++```
++
++Without a BellkeeperAssets override the build looks in the parent folder's `dist/Bellkeeper`. Do not replace embedded HTML with untrusted content. Include the repository's Notices folder alongside the program.
++
++Open `dist\presentation\Bellkeeper-Desk.exe`. The dashboard, film with Korean and English subtitles and two recorded interactive examples work without Node or a lab. The app uses loopback on this PC with a separate practice book, no sharing. Only use fictional data. Full tray exit and restart creates a new practice folder. Earlier folders stay in the user's local application data under Bellkeeper/KeumkangLivePractice.
++
++## Connect a trusted host
++
++Extract the kit's Bellkeeper-source.zip, follow its Windows lab setup guide and check readiness in that directory. Use a local disk supporting hard links and junctions. From the Keumkang-Desk repository, register that installation explicitly.
++
++```powershell
++node Bellkeeper/connect.mjs C:\path\to\extracted-source
++```
++
++Keep the prepared source, runtimes and runner in place. The per-user registration in `%LOCALAPPDATA%\Bellkeeper\desk-runtime-live.json` stores the paths and SHA-256 hashes of the runner, tracing modules and Node executable. Reopen the app or refresh after registering. Move the registration aside to disconnect. Use only your own trusted installation. The registration is a local preference. It cannot protect against a malicious Windows user with control of the same account.
++
++## Read the live evidence
++
++Select **English**, **Run protected check**, then **Allow once**. While the CLI starts, the view shows an elapsed timer. The first CLI event comes from the loaded plugin. The plugin records its actual process ID, version and subcommand. A copy of the lab adapter reads the working case ID, checks the kernel, image and QEMU, then forwards selected Linux serial lines. The guest checks the OpenShell binary digest and logs each argument list, policy digest and outbox probe. These copies live inside each temporary run. The installed lab and older presentation use their own original sources.
++
++The UI consumes 16 filtered events through an authenticated NDJSON response. Times are elapsed when the local runner observed each event. The runner checks the case, guest proof, complete job set, input files and worker totals before returning the report. The browser compares the policy text to the SHA-256 digests. The host rechecks the practice book revision. **Verified** applies to that run and revision. OpenClaw's `awaiting-review` means no posting or delivery was approved.
++
++**policy.yaml** shows the full invocation and the matching configuration for each worker. **Inspect denials** compares the same user and file IDs with and without sandbox restrictions. The control's one-byte test writes to synthetic fixtures are reversed before any worker starts. **Event log → Save evidence JSON** saves the diagnostic, including the practice totals. The export omits names, permits, addresses, prayers and the session token.
++
++Check an exported file with `node Bellkeeper/audit.mjs <saved.json> <trusted-source-directory>`. This checks consistency, policy hashes and the expected sandbox digest. It cannot authenticate the computer or prove origin independently. Rerun on a prepared host to obtain independent evidence. The host uses the real OpenClaw CLI plugin with a deterministic workflow. It requires no model credentials.
++
++## What runs
++
++The UI requires an explicit one-time action. The local server accepts the current book identity, revision and Korean working date. Under the Store lock, the host calculates a projection from non-deleted rows. No browser-supplied ledger, executable or directory is accepted.
++
++* Households use an ordinal for each head of household. A missing link means a single household.
++* The schedule checks collisions on today's timed plans, including completed plans. All-day entries, prayer text and event labels stay behind.
++* The cashbook covers today's inflows and outflows. Net is today's difference. Outstanding charges are a separate native Haeju calculation.
++* Postal review requires opt-in, a known address and no unknown-address marker. It groups equivalent addresses and limits drafts to one per family and address. These temporary groups permit a check for today only. Nothing sends a message.
++
++The runner builds a fresh, private, minimized inbox in the prepared lab. The installed OpenClaw plugin compares it on one permission. Four OpenShell process supervisors run sequentially inside an offline Windows-hosted Linux guest. The local verifier checks the control, same-user probes, file identities, policies, reports and hashes. It returns only counts, totals, a run ID and selected evidence. No receipt or raw contact value is returned. Changes during execution including a name-only edit cause release to fail. Browser results represent the displayed revision at check time. The host, launcher and browser are trusted. Evidence is unsigned. Probe files are synthetic.
++
++A missing or failing runtime never produces a live result. The original recorded office and bank examples are separate read-only sources with in-browser practice features. Their edits do not update 해주.
++
++## Tests
++
++From this repository use a prepared host, Node 22+ and a local Playwright installation with Chrome or Edge. Set BELL_PLAYWRIGHT to an installed Playwright index.mjs if playwright-core is unavailable. The fixtures launch isolated temporary practice books.
++
++```powershell
++$env:EXE = (Resolve-Path dist\presentation\Bellkeeper-Desk.exe).Path
++$env:BELL_LIVE = '1'
++$env:BELL_AGAIN = '1'
++node Tests/bellkeeper.mjs
++node Tests/bellkeeper-change.mjs
++node Tests/bellkeeper-ui.mjs
++$env:BELL_ROOT = 'C:\path\to\extracted-source'
++node Tests/bellkeeper-trace.mjs
++node Tests/bellkeeper-stream-change.mjs
++```
++
++The UI test checks two subtitle tracks, seeking, both independent replays, English and Korean dashboard labels, mobile widths, the native payment dialog, proof invalidation and a fresh run after the payment. The change test checks unauthenticated, concurrent and stale requests. The existing smoke tests should be run with a separate ordinary Haeju build.
+diff --git a/Bellkeeper/audit.mjs b/Bellkeeper/audit.mjs
+new file mode 100644
+index 0000000..795ecfb
+--- /dev/null
++++ b/Bellkeeper/audit.mjs
+@@ -0,0 +1,56 @@
++// Check a saved, unsigned diagnostic against the original Bellkeeper policy generator.
++// No processes are launched. Only use a trusted source tree as the second argument.
++import assert from 'node:assert/strict'
++import {readFileSync,statSync} from 'node:fs'
++import {join,resolve} from 'node:path'
++import {pathToFileURL} from 'node:url'
++import {parseEvent,bindTrace} from './trace.mjs'
++export function checkEvidence(data,boundary){
++ const {roles,sandboxHash}=boundary
++ assert.equal(data.format,'bellkeeper-live-1')
++ assert.equal(data.practice,true)
++ const {events,report:r}=data
++ assert.match(r.id,/^[a-f0-9]{16}$/)
++ assert.equal(events.length,16)
++ for(const [i,e] of events.entries()){
++  assert.ok(Number.isInteger(e.ms)&&e.ms>=(events[i-1]?.ms??0)&&e.ms<=300000)
++  assert.deepEqual(e,{ms:e.ms,...parseEvent(e.line,boundary)})
++ }
++ assert.equal(r.sandboxSha256,sandboxHash)
++ assert.deepEqual(r.files.map(f=>f.name),['ledger','outbox'])
++ for(const f of r.files){
++  assert.match(f.before,/^[a-f0-9]{64}$/)
++  assert.equal(f.before,f.after)
++ }
++ assert.ok(r.unchanged===true&&r.workers===4&&r.allowed===4&&r.denials===24)
++ assert.deepEqual(r.proof.map(p=>p.role),roles)
++ const targets=['directory','ledger','outbox']
++ assert.equal(r.control.uid,1000)
++ assert.equal(new Set(targets.map(k=>r.control[k].id)).size,3)
++ for(const k of targets){
++  assert.match(r.control[k].id,/^[0-9]+\/[0-9]+$/)
++  if(k==='directory')assert.match(r.control[k].read,/^[a-f0-9]{64}$/)
++  else assert.equal(r.control[k].written,1)
++ }
++ const jobs=r.proof.map(p=>{
++  assert.equal(p.uid,1000)
++  assert.equal(p.denied,6)
++  for(const k of targets)assert.deepEqual(p[k],{id:r.control[k].id,code:'EACCES'})
++  return {policy:p.policy,worker:{role:p.role,uid:p.uid,denied:p.denied,probes:{outbox:p.outbox}}}
++ })
++ // Only the highlighted files are exported. Compare all four denial counts
++ // to the trace as well as the explicit file-level outcomes above.
++ bindTrace(events,{id:r.id,phase:'awaiting-review',capture:{proof:{
++  control:{uid:r.control.uid,targets:r.control},jobs
++ }}},true)
++ return r.id
++}
++if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
++ try{
++  const [, ,file,root]=process.argv
++  assert.ok(file&&root&&statSync(file).size<=50000)
++  const boundary=await import(pathToFileURL(join(resolve(root),'office/boundary.mjs')))
++  const id=checkEvidence(JSON.parse(readFileSync(file,'utf8')),boundary)
++  console.log('Consistent local evidence for '+id+'. Four policies matched. Same-user outbox writes denied. Unsigned diagnostic.')
++ }catch{console.error('Evidence check failed. Use node audit.mjs <evidence.json> <trusted Bellkeeper source root>');process.exitCode=1}
++}
+diff --git a/Bellkeeper/connect.mjs b/Bellkeeper/connect.mjs
+new file mode 100644
+index 0000000..17704d8
+--- /dev/null
++++ b/Bellkeeper/connect.mjs
+@@ -0,0 +1,30 @@
++// One-time opt-in. Trust only your own prepared local Bellkeeper installation.
++import {readFileSync,existsSync,writeFileSync,mkdirSync,realpathSync,lstatSync} from 'node:fs'
++import {join} from 'node:path'
++import {hash} from 'node:crypto'
++import assert from 'node:assert/strict'
++assert.equal(process.platform,'win32')
++assert.equal(process.argv.length,3,'Use node connect.mjs <prepared Bellkeeper source folder>')
++const Root=realpathSync(process.argv[2]),Runner=realpathSync(join(import.meta.dirname,'runner.mjs'))
++for(const path of [Root,Runner])assert.match(path,/^[a-z]:\\/i)
++for(const f of ['.lab/kernel','.lab/base.cpio','office/proof.mjs','live/workspace.mjs','.claw-lab/node_modules/openclaw/openclaw.mjs'])
++  assert.ok(lstatSync(join(Root,f)).isFile())
++assert.equal(JSON.parse(readFileSync(join(Root,'package.json'))).version,'2.1.0')
++const dir=join(process.env.LOCALAPPDATA,'Bellkeeper')
++mkdirSync(dir,{recursive:true})
++assert.ok(lstatSync(dir).isDirectory())
++const path=join(dir,'desk-runtime-live.json')
++const exists=existsSync(path)
++if(exists){
++  const st=lstatSync(path)
++  assert.ok(st.isFile()&&st.nlink===1)
++  const prior=JSON.parse(readFileSync(path))
++  assert.ok(prior.Root===Root&&prior.Runner===Runner,'Another runtime is already configured.')
++}
++const digest=file=>hash('sha256',readFileSync(file))
++const NodeHash=digest(join(Root,'.claw-lab/node-v24.24.0-win-x64/node.exe'))
++const RunnerHash=digest(Runner)
++const TraceHashes=Object.fromEntries(['trace.mjs','live/adapter.mjs','live/guest.mjs','live/host.mjs']
++  .map(name=>[name,digest(join(import.meta.dirname,name))]))
++writeFileSync(path,JSON.stringify({Root,Runner,NodeHash,RunnerHash,TraceHashes}),{flag:exists?'w':'wx'})
++console.log('Bellkeeper live verification registered for this Windows user.')
+diff --git a/Bellkeeper/live/adapter.mjs b/Bellkeeper/live/adapter.mjs
+new file mode 100644
+index 0000000..0c55f88
+--- /dev/null
++++ b/Bellkeeper/live/adapter.mjs
+@@ -0,0 +1,88 @@
++import { appendFileSync, closeSync, copyFileSync, existsSync, lstatSync, mkdtempSync, openSync,
++  readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
++import { join, resolve } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { spawn } from 'node:child_process'
++import { once } from 'node:events'
++import { Archive } from './cpio.mjs'
++import { kernel, image, matches, qemu } from './integrity.mjs'
++
++const root = fileURLToPath(new URL('../.lab/', import.meta.url))
++const exchange = process.argv[2] && resolve(process.argv[2])
++if (!exchange || !lstatSync(exchange).isDirectory() || !lstatSync(join(exchange, 'guest.mjs')).isFile()) {
++  throw Error('Expected a trusted synthetic exchange directory with guest.mjs')
++}
++const result = join(exchange, 'result.json')
++if (existsSync(result)) throw Error('Use a fresh exchange without result.json')
++const emulator = join(root, 'qemu/qemu-system-x86_64.exe')
++const event=line=>appendFileSync(join(root,'events'),line+'\n')
++// This private workspace is created for exactly one office invocation.
++const cases=join(root,'../.claw-lab/office/cases')
++const tickets=readdirSync(cases).filter(f=>/^[a-f0-9]{16}\.json$/.test(f))
++if(tickets.length!==1)throw Error('Expected one case')
++const {id,phase}=JSON.parse(readFileSync(join(cases,tickets[0])))
++if(id+'.json'!==tickets[0]||phase!=='working')throw Error('No working case')
++event('run '+id)
++if (!await matches(emulator, qemu) || !await matches(join(root, 'kernel'), kernel)
++    || !await matches(join(root, 'base.cpio'), image)) {
++  throw Error('Missing or changed lab files. Run node lab/setup.mjs')
++}
++const work = mkdtempSync(join(root, 'run-'))
++const initrd = join(work, 'run.cpio')
++let budget = 4 * 1024 * 1024
++let count = 0
++function include(a, local, name) {
++  const stat = lstatSync(local)
++  if (++count > 256 || name.length > 320) throw Error('Exchange has too many or too long paths')
++  if (stat.isDirectory()) {
++    a.dir(name)
++    for (const entry of readdirSync(local)) include(a, join(local, entry), name + '/' + entry)
++  } else if (stat.isFile() && stat.nlink === 1 && (budget -= stat.size) >= 0) {
++    a.add(name, readFileSync(local))
++  } else throw Error('Exchange must be regular, unlinked files under 4 MiB total')
++}
++
++try {
++  copyFileSync(join(root, 'base.cpio'), initrd)
++  const fd = openSync(initrd, 'a')
++  try {
++    const archive = new Archive(fd)
++    include(archive, exchange, 'bellkeeper')
++    archive.finish()
++  } finally {
++    closeSync(fd)
++  }
++  const vm = spawn(emulator, [
++    '-L', 'qemu/share', '-machine', 'pc,accel=tcg', '-cpu', 'max', '-smp', '1', '-m', '896',
++    '-nodefaults', '-display', 'none', '-monitor', 'none', '-serial', 'stdio', '-nic', 'none',
++    '-no-reboot', '-kernel', 'kernel', '-initrd', initrd,
++    '-append', 'console=ttyS0,115200 noapic quiet panic=1 random.trust_cpu=on',
++  ], { cwd: root, windowsHide: true, timeout: 180_000, stdio:['ignore','pipe','ignore'] })
++  // Forward complete serial lines as they arrive. The result payload stays private.
++  const done=once(vm,'close')
++  vm.once('spawn',()=>event('boot '+vm.pid))
++  let serial='',offset=0
++  vm.stdout.setEncoding('utf8')
++  vm.stdout.on('data',chunk=>{
++    if(serial.length+chunk.length>1048576){vm.kill();return}
++    serial+=chunk.replaceAll('\r','')
++    let end
++    while((end=serial.indexOf('\n',offset))!==-1){
++      const line=serial.slice(offset,end)
++      offset=end+1
++      if(line.startsWith('BK_TRACE '))event(line.slice(9))
++      if(line.startsWith('openshell-sandbox '))event(line)
++      if(line.split(',').includes('landlock'))event('lsm landlock')
++    }
++  })
++  const [status]=await done
++  const results = serial.split('\n').filter(s => s.startsWith('BELLKEEPER_RESULT='))
++  if (status !== 0 || results.length !== 1 || !serial.includes('\nBELLKEEPER_GUEST_OK\n')) {
++    throw Error('Guest did not finish successfully.')
++  }
++  const payload = results[0].slice('BELLKEEPER_RESULT='.length)
++  JSON.parse(payload)
++  writeFileSync(result, payload + '\n', { flag: 'wx' })
++} finally {
++  rmSync(work, { recursive: true, force: true })
++}
+diff --git a/Bellkeeper/live/guest.mjs b/Bellkeeper/live/guest.mjs
+new file mode 100644
+index 0000000..09fd077
+--- /dev/null
++++ b/Bellkeeper/live/guest.mjs
+@@ -0,0 +1,66 @@
++import {spawnSync} from 'node:child_process'
++import {chmodSync,chownSync,readFileSync,mkdirSync,lstatSync,truncateSync,writeFileSync} from 'node:fs'
++import assert from 'node:assert/strict'
++import {uid,roles,targets,writable,pathFor,sandboxHash,inspect,sha,policy} from './task/boundary.mjs'
++const sandbox='/usr/bin/openshell-sandbox',node='/usr/bin/node'
++const digest=path=>sha(readFileSync(path))
++const root='/bellkeeper'
++process.chdir(root)
++assert.equal(process.getuid(),0)
++assert.equal(digest(sandbox),sandboxHash)
++const run=(bin,args)=>{
++  const r=spawnSync(bin,args,{cwd:root,timeout:60000,encoding:'utf8',killSignal:'SIGKILL',
++    env:{PATH:'/usr/bin:/bin',HOME:'/sandbox',LANG:'C',TOKIO_WORKER_THREADS:'2'}})
++  if(r.status!==0){console.error('Office subprocess stopped',r.status,r.stderr?.slice(-650));throw Error('Office subprocess failed')}
++  return r.stdout
++}
++for(const folder of ['.','task','input'])chmodSync(folder,0o755)
++mkdirSync('output',{mode:0o755})
++mkdirSync('/etc/openshell',{recursive:true})
++const before={},ids={}
++for(const name of targets){
++  chmodSync(pathFor(name),writable(name)?0o666:0o644)
++  before[name]=digest(pathFor(name))
++  ids[name]=inspect(name)
++}
++const control=JSON.parse(run(node,['control.mjs']))
++for(const name of targets){
++  const t=control.targets[name]
++  assert.equal(t.id,ids[name])
++  if(writable(name)){
++    assert.equal(t.written,1)
++    const raw=readFileSync(pathFor(name))
++    assert.equal(raw.at(-1),33)
++    truncateSync(pathFor(name),raw.length-1)
++  }else assert.equal(t.read,before[name])
++  assert.equal(digest(pathFor(name)),before[name])
++}
++const trace=(...items)=>process.stdout.write('BK_TRACE '+items.join(' ')+'\n')
++trace('control',control.uid,control.targets.outbox.id,control.targets.outbox.written)
++const jobs=[]
++for(const role of roles){
++  const file='/etc/openshell/policy.yaml'
++  writeFileSync(file,policy(role))
++  const output='output/'+role
++  mkdirSync(output,{mode:0o700})
++  chownSync(output,uid,uid)
++  const args=['--mode=process','--policy-rules',root+'/policy.rego','--policy-data',file,'--workdir',root+'/task','--timeout','45','--',node,root+'/task/worker.mjs',role]
++  trace('start',role,sandbox,...args,digest(file))
++  run(sandbox,args)
++  const result=output+'/result.json'
++  const st=lstatSync(result)
++  assert.ok(st.isFile()&&st.uid===uid&&st.nlink===1&&st.size<=300*1024)
++  const worker=JSON.parse(readFileSync(result))
++  assert.equal(worker.role,role)
++  for(const name of targets){
++    assert.equal(inspect(name),ids[name])
++    assert.equal(digest(pathFor(name)),before[name])
++    const expected=name===role?control.targets[name]:{id:ids[name],code:'EACCES'}
++    assert.deepEqual(worker.probes[name],expected)
++  }
++  jobs.push({policy:digest(file),worker})
++  const denied=Object.values(worker.probes).filter(x=>x.code==='EACCES').length
++  trace('done',role,worker.uid,worker.probes.outbox.id,worker.probes.outbox.code,denied)
++}
++const after=Object.fromEntries(targets.map(n=>[n,digest(pathFor(n))]))
++console.log('BELLKEEPER_RESULT='+JSON.stringify({sandboxHash,rules:digest('policy.rego'),before,after,control,jobs}))
+diff --git a/Bellkeeper/live/host.mjs b/Bellkeeper/live/host.mjs
+new file mode 100644
+index 0000000..27f72a4
+--- /dev/null
++++ b/Bellkeeper/live/host.mjs
+@@ -0,0 +1,21 @@
++// Runs inside the installed OpenClaw CLI. Forward calls to the original plugin
++// bridge; never log arguments (fingerprints and permits) or the host environment.
++import {appendFileSync,readFileSync} from 'node:fs'
++import {join} from 'node:path'
++import {officeJob as invoke} from './base-host.mjs'
++export {hostJob} from './base-host.mjs'
++
++export async function officeJob(action,...args){
++  const root=process.env.BELLKEEPER_ROOT
++  const {version}=JSON.parse(readFileSync(join(root,'.claw-lab/node_modules/openclaw/package.json')))
++  const command=process.argv.slice(2,5).join(' ')
++  const emit=(...fields)=>appendFileSync(join(root,'.lab/events'),fields.join(' ')+'\n')
++  if(action==='queue')emit('cli',process.pid,version,command)
++  if(action==='dispatch'){
++    const {dispatch}=await import('./office.mjs')
++    emit('tool',dispatch.name)
++  }
++  const result=await invoke(action,...args)
++  if(action==='dispatch'&&result.phase==='awaiting-review')emit('return',result.id,result.phase)
++  return result
++}
+diff --git a/Bellkeeper/runner.mjs b/Bellkeeper/runner.mjs
+new file mode 100644
+index 0000000..43d0d84
+--- /dev/null
++++ b/Bellkeeper/runner.mjs
+@@ -0,0 +1,105 @@
++// Run from the trusted, prepared Bellkeeper source root, never a browser-selected path.
++import {strict as assert} from 'node:assert'
++import {instrument,compare,bindTrace} from './trace.mjs'
++import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync,rmSync,lstatSync,unlinkSync} from 'node:fs'
++import {join,dirname} from 'node:path'
++import {pathToFileURL} from 'node:url'
++import {createHash} from 'node:crypto'
++
++const load=(root,file)=>import(pathToFileURL(join(root,file)))
++const check=(o,keys)=>assert.deepEqual(Object.keys(o).sort(),keys.sort())
++const num=(n,lo,hi)=>assert.ok(Number.isSafeInteger(n)&&n>=lo&&n<=hi)
++const id=(c,i)=>c+String(i+1).padStart(4,'0')
++export function projectDesk(input){
++  check(input,['day','people','plans','payments'])
++  const {day,people,plans,payments}=input
++  assert.match(day,/^20\d\d-\d\d-\d\d$/)
++  for(const a of [people,plans,payments])assert.ok(Array.isArray(a))
++  num(people.length,0,250);num(plans.length,0,150);num(payments.length,0,1200)
++  const doc={version:1,day,opening:0,events:[],registrations:[],memorials:[]}
++  // No inferred contact permission. Numbers denote groups within this scan.
++  doc.people=people.map((r,i)=>{
++    check(r,['family','address'])
++    num(r.family,1,people.length);num(r.address,0,people.length)
++    return {id:id('P',i),name:id('P',i),family:id('H',r.family-1),status:'active',birthday:'',due:0,
++      group:'guest',channel:r.address?'letter':'none',until:r.address?day:'',contact:r.address?'slot-'+r.address:''}
++  })
++  doc.entries=payments.map((r,i)=>{
++    check(r,['amount','expense']);num(r.amount,1,9999999999);assert.equal(typeof r.expense,'boolean')
++    return {id:id('T',i),date:day,kind:r.expense?'expense':'income',amount:r.amount,person:'',registration:'',period:'',
++      fund:'general',reference:'ROW-'+(i+1),void:false}
++  })
++  doc.appointments=plans.map((time,i)=>{
++    assert.equal(typeof time,'string');assert.match(time,/^([01]\d|2[0-3]):[0-5]\d$/)
++    return {id:id('A',i),title:id('A',i),date:day,time}
++  })
++  return doc
++}
++
++async function run(){
++  const raw=readFileSync(0)
++  assert.ok(raw.length<150000)
++  const doc=projectDesk(JSON.parse(raw))
++  const {root,scratch,workspace,copyTree}=await load(process.cwd(),'live/workspace.mjs')
++  const {validate}=await load(root,'office/model.mjs')
++  validate(doc)
++  const work=workspace()
++  try {
++    for(const file of readdirSync(join(root,'office'))){
++      if(!existsSync(join(work,'office',file)))copyTree(join(root,'office',file),join(work,'office',file))
++    }
++    const inbox=join(work,'.claw-lab/inbox')
++    mkdirSync(inbox)
++    const data=JSON.stringify(doc)
++    writeFileSync(join(inbox,'office.json'),data,{flag:'wx'})
++    instrument(work)
++    const {openCase,source}=await load(work,'office/session.mjs')
++    const scan=source('inbox')
++    assert.equal(scan.fingerprint,createHash('sha256').update(data).digest('hex'))
++    const {result,events}=await compare(work,scan.fingerprint)
++    assert.equal(result.phase,'awaiting-review')
++    const state=openCase(result.id)
++    assert.deepEqual(state.doc,doc)
++    const {s,checks}=state
++    bindTrace(events,s)
++    assert.equal(s.fingerprint,scan.fingerprint)
++    assert.deepEqual(checks,{workers:4,allowed:4,denials:24,unchanged:true})
++    const {jobs,control,before,after}=s.capture.proof
++    assert.deepEqual(before,after)
++    const [welcome,services,books,outreach]=jobs.map(j=>j.worker.report)
++    const income=doc.entries.filter(x=>x.kind==='income').reduce((a,b)=>a+b.amount,0)
++    const expenses=doc.entries.filter(x=>x.kind==='expense').reduce((a,b)=>a+b.amount,0)
++    assert.equal(books.received,income);assert.equal(books.spent,expenses)
++    assert.equal(welcome.families.length,new Set(doc.people.map(p=>p.family)).size)
++    assert.equal(services.schedule.length,doc.appointments.length)
++    assert.equal(outreach.candidates.length+outreach.suppressed.length,doc.people.length)
++    // Whitelist the only evidence fields the Haeju screen needs.
++    const proof=jobs.map(({policy,worker:w})=>({
++      role:w.role,uid:w.uid,policy,
++      denied:Object.values(w.probes).filter(p=>p.code==='EACCES').length,
++      outbox:w.probes.outbox,ledger:w.probes.ledger,directory:w.probes.directory
++    }))
++    return {...checks,id:s.id,proof,sandboxSha256:s.capture.proof.sandboxHash,
++      files:['ledger','outbox'].map(name=>({name,before:before[name],after:after[name]})),
++      control:{uid:control.uid,outbox:control.targets.outbox,
++      ledger:control.targets.ledger,directory:control.targets.directory},
++      households:welcome.families.length,appointments:services.schedule.length,clashes:services.conflicts.length,
++      income,expenses,drafts:outreach.candidates.length,suppressed:outreach.suppressed.length}
++  }finally{
++    // Only this invocation's disposable workspace is eligible for cleanup.
++    assert.equal(dirname(work),scratch)
++    assert.ok(lstatSync(work).isDirectory())
++    for(const part of ['.lab/qemu','.claw-lab/node_modules']){
++      const link=join(work,part)
++      assert.ok(lstatSync(link).isSymbolicLink())
++      unlinkSync(link)
++    }
++    rmSync(work,{recursive:true,force:true,maxRetries:3})
++  }
++}
++if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
++  try{console.log(JSON.stringify(await run()))}catch{
++    console.error('Verification unavailable. No local fallback or report released.')
++    process.exitCode=1
++  }
++}
+diff --git a/Bellkeeper/trace.mjs b/Bellkeeper/trace.mjs
+new file mode 100644
+index 0000000..4dda856
+--- /dev/null
++++ b/Bellkeeper/trace.mjs
+@@ -0,0 +1,98 @@
++import {strict as assert} from 'node:assert'
++import {readFileSync,writeFileSync,copyFileSync,renameSync,statSync} from 'node:fs'
++import {join} from 'node:path'
++import {spawn} from 'node:child_process'
++import {once} from 'node:events'
++import {pathToFileURL} from 'node:url'
++
++// Install the tracing variants only in the per-request workspace. The lab,
++// original desktop, replay and pinned OpenShell binary remain unchanged.
++export function instrument(work){
++  const host=join(work,'openclaw/plugin/host.mjs')
++  renameSync(host,join(work,'openclaw/plugin/base-host.mjs'))
++  for(const [name,target] of [['host',host],['adapter',join(work,'lab/adapter.mjs')],['guest',join(work,'office/guest.mjs')]])
++    copyFileSync(join(import.meta.dirname,'live',name+'.mjs'),target)
++}
++
++export function invocation(role){
++  return '/usr/bin/openshell-sandbox --mode=process --policy-rules /bellkeeper/policy.rego --policy-data /etc/openshell/policy.yaml --workdir /bellkeeper/task --timeout 45 -- /usr/bin/node /bellkeeper/task/worker.mjs '+role
++}
++export function parseEvent(line,{policy,sha}){
++  // Never forward unrestricted stderr, guest JSON, paths from the host or input fields.
++  const start=/^start (welcome|services|books|outreach) (.+) ([0-9a-f]{64})$/.exec(line)
++  if(start){
++    assert.equal(start[2],invocation(start[1]))
++    const raw=policy(start[1])
++    assert.equal(sha(raw),start[3])
++    return {line,yaml:raw}
++  }
++  assert.ok([
++    /^cli [1-9]\d{0,9} 2026\.12\.13 bellkeeper office compare$/,
++    /^tool bellkeeper_office$/,
++    /^run [0-9a-f]{16}$/,
++    /^boot [1-9]\d{0,9}$/,
++    /^lsm landlock$/,
++    /^openshell-sandbox 0\.0\.116$/,
++    /^control 1000 \d{1,12}\/\d{1,12} 1$/,
++    /^done (welcome|services|books|outreach) 1000 \d{1,12}\/\d{1,12} EACCES 6$/,
++    /^return [0-9a-f]{16} awaiting-review$/
++  ].some(re=>re.test(line)),'Unexpected event')
++  return {line}
++}
++
++export function bindTrace(events,state,exported=false){
++  const lines=events.map(e=>e.line)
++  const {control,jobs}=state.capture.proof
++  const {outbox}=control.targets
++  // The event stream is diagnostic. It cannot replace the normal OpenClaw proof.
++  assert.equal(lines[0]?.split(' ')[0],'cli')
++  assert.equal(lines[3]?.split(' ')[0],'boot')
++  assert.deepEqual(lines,[
++    lines[0],'tool bellkeeper_office','run '+state.id,lines[3],'lsm landlock','openshell-sandbox 0.0.116',
++    ['control',control.uid,outbox.id,outbox.written].join(' '),
++    ...jobs.flatMap(({policy,worker:w})=>[
++      'start '+w.role+' '+invocation(w.role)+' '+policy,
++      ['done',w.role,w.uid,w.probes.outbox.id,w.probes.outbox.code,exported?w.denied:Object.values(w.probes).filter(p=>p.code==='EACCES').length].join(' ')
++    ]),'return '+state.id+' '+state.phase
++  ])
++}
++
++export async function compare(work,fingerprint){
++  const start=performance.now()
++  const boundary=await import(pathToFileURL(join(work,'office/boundary.mjs')))
++  const path=join(work,'.lab/events')
++  writeFileSync(path,'',{flag:'wx'})
++  const events=[]
++  const child=spawn(process.execPath,['openclaw/judge.mjs','--offline','office','compare',fingerprint],
++    {cwd:work,windowsHide:true,timeout:260000,stdio:['ignore','pipe','ignore']})
++  let raw='',failure
++  child.stdout.setEncoding('utf8')
++  child.stdout.on('data',chunk=>{
++    if(raw.length+chunk.length>16384)failure=Error('Oversized result')
++    else raw+=chunk
++  })
++  const read=()=>{
++    if(failure)return
++    try{
++      assert.ok(statSync(path).size<=8192)
++      const lines=readFileSync(path,'utf8').split('\n')
++      const tail=lines.pop()
++      assert.ok(lines.length<=16)
++      for(let i=events.length;i<lines.length;i++){
++        const item={ms:Math.round(performance.now()-start),...parseEvent(lines[i],boundary)}
++        events.push(item)
++        process.stderr.write('BK '+JSON.stringify(item)+'\n')
++      }
++      return tail
++    }catch(e){failure=e}
++  }
++  const timer=setInterval(read,100)
++  try{
++    const [status]=await once(child,'close')
++    const tail=read()
++    if(failure)throw failure
++    assert.equal(status,0)
++    assert.equal(tail,'')
++    return {result:JSON.parse(raw),events}
++  }finally{clearInterval(timer)}
++}
+diff --git a/English/english.css b/English/english.css
+new file mode 100644
+index 0000000..2549eee
+--- /dev/null
++++ b/English/english.css
+@@ -0,0 +1,50 @@
++
++:root {font-family:"Segoe UI",sans-serif;letter-spacing:0}
++.brand{font-size:19px;gap:9px;letter-spacing:-.03em;padding-left:6px}
++.brand b{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
++.brand small{font-size:12px;color:#608276;text-transform:uppercase;letter-spacing:.17em}
++.navItem{letter-spacing:0}
++.live{display:flex;align-items:center;gap:7px;font-size:13px;color:#41735c;white-space:nowrap}
++.live i{width:7px;height:7px;background:#32986b;border-radius:50%}
++.live.off{color:#914419}.live.off i{background:currentColor}
++.en-today{font-size:13px;color:var(--muted);margin-right:6px;white-space:nowrap}
++.en-mark{display:grid;place-items:center;background:var(--light);width:36px;height:36px;border-radius:50%;color:var(--primary)}
++.en-list h1{font-size:34px;margin:0 0 8px}
++.en-list p{color:#526b61}
++.en-list .bk-head{justify-content:space-between;gap:15px}
++.en-tabs,.en-tools,.en-line,.en-related,.en-line button:first-child{display:flex;align-items:center;gap:10px}
++.en-tabs{padding:4px;background:#e6eeeb;border-radius:10px;gap:2px}
++.en-tabs button{padding:8px 14px;border-radius:8px;color:#446056;font-size:14px}
++.en-tabs [aria-pressed=true]{background:white;color:#165f4b;box-shadow:0 1px 4px #123d3217}
++.en-tools{flex-wrap:wrap}
++.en-line{border-top:1px solid #e6ede9;padding:2px 0}
++.en-line:first-of-type{border:0}
++.en-line button:first-child,.en-related{flex:1;min-width:0;text-align:left;justify-content:flex-start;white-space:normal;padding:14px 8px;line-height:1.45;border-radius:9px;gap:16px}
++.en-line button:first-child:hover,.en-related:hover{background:#f2f7f3}
++.en-id,.en-related span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
++.en-id{min-width:68px}
++.en-name,.en-related b{flex:1;min-width:0;overflow-wrap:anywhere}
++.en-name small{display:block;font-weight:400;margin-top:3px}
++.en-line strong{font-weight:600;font-size:14px;color:var(--primary);font-variant-numeric:tabular-nums}
++.en-line .en-out{color:#99521e}
++.en-related{width:100%;border-bottom:1px solid var(--line)}
++.en-balance{padding:16px 18px;background:#edf6f0;border-radius:12px;color:#164e3d}
++.en-balance p{display:flex;justify-content:space-between;margin-top:7px}
++.modal .bk-note{margin-top:20px;line-height:1.6}
++.modal.narrow{width:min(530px,100%)}
++#record .field>span{font-size:14px;font-weight:600}
++#record .field:has([name=note], [name=address], [name=relation], [name=intention]){grid-column:1/-1}
++#record input,#record select{font-size:16px}
++#field-amount{font-size:22px!important;font-weight:600;color:#165f4b}
++@media(max-width:1000px){.en-today{display:none}}
++@media(max-width:740px){
++ .live,.divider,.en-id{display:none}
++ .en-line button:first-child,.en-related{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;font-size:14px;padding:12px 2px}
++ .en-line strong,.en-related b{grid-row:2;font-size:13px}
++ .en-line button:first-child svg,.en-related svg{grid-column:2;grid-row:1/3}
++ .en-tabs button{font-size:13px;padding:8px}
++ .en-list .bk-head,.en-line{gap:7px}
++ .headend{gap:4px}
++ .bk-head span{overflow-wrap:anywhere}
++}
++@media(max-width:550px){.headend .badge{display:none}.search.global{min-width:90px}.en-list .bk-panel{padding:14px}.en-line .btn{padding:7px 9px} .bk-line .textbtn{white-space:normal;text-align:left}}
+diff --git a/English/english.js b/English/english.js
+new file mode 100644
+index 0000000..bffcdf8
+--- /dev/null
++++ b/English/english.js
+@@ -0,0 +1,293 @@
++'use strict'
++// The English build shares the native Store, revision checks, session, keyboard
++// controls, and Bellkeeper live stream. These are views of the active practice book.
++const enSections=[
++ ['bellkeeper','bellkeeper','Bellkeeper'],['member','people','Members'],['spirit','lotus','Memorials'],
++ ['request','checklist','Requests'],['event','flame','Events'],['plan','calendar','Schedule'],['ledger','wallet','Cashbook']
++]
++const enTitles=Object.fromEntries(enSections.map(([page,,title])=>[page,title]))
++const enKinds={member:'Member',spirit:'Memorial',request:'Request',plan:'Appointment',event:'Event',ledger:'Cashbook entry'}
++const enMethods=[['현금','Cash'],['계좌이체','Bank transfer'],['카드','Card'],['기타','Other']]
++const enLabels=new Map([...enMethods,['기도','Prayer'],['축원','Blessing'],['연등','Lantern'],['영가','Memorial'],
++ ['시주','Donation'],['공양비','Meals'],['동참금','Contribution'],['기타 지출','Other expense'],['기타 수입','Other income']])
++const enMoney=n=>'₩'+fmt(n)
++const enDate=d=>d?localDate(d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—'
++const enHouse=r=>r.link||r.id
++const enMail=r=>!!(r.allowPost&&r.address&&!r.addressUnknown)
++const enSort=(a,b)=>(a.day+(a.time||'')).localeCompare(b.day+(b.time||''))
++function englishError(e){
++ if(e.status===409)return 'This record changed or may already exist. Refresh and check the current book before trying again.'
++ if(e.status===412)return 'The office date changed. Reopen the form and check the date.'
++ if(e.status===403)return 'This action is unavailable in the current session.'
++ if(e.status===400||e.status===422)return 'Check the required fields, dates and amount. The desk could not accept this entry.'
++ if(e.message&&!/[가-힣]/.test(e.message))return e.message
++ return 'Could not confirm the operation. Refresh and check the practice book before trying again.'
++}
++function englishStartupError(){
++ $('#page').innerHTML=`<section class="panel pad"><h1>Could not open the practice book</h1><p>Check that Bellkeeper English is running in your Windows tray.</p>${btn('Try again','enReload','refresh')}</section>`
++}
++actions.enReload=()=>location.reload()
++actions.refresh=async()=>{S.status=await api('status');await sync(true);draw();toast('Practice book updated.')}
++function englishDraw(){
++ const query=searchAtRedraw()
++ if(query===false)return
++ if(!enTitles[S.page])S.page='bellkeeper'
++ document.documentElement.classList.add('practice')
++ document.title=`${enTitles[S.page]} · Keumkang Desk · Practice`
++ $('#nav').innerHTML=`<div class="navset">${enSections.map(([page,icon,label])=>`<button type="button" class="navItem ${page===S.page?'active':''}" data-go="${page}" ${page===S.page?'aria-current="page"':''}>${ico(icon,20)}${label}</button>`).join('')}</div>
++  <div class="navset minor"><button class="navItem" data-fn="bkGuide">${ico('help',20)}Demo guide</button><button class="navItem" data-fn="bkFilm">${ico('screen',20)}Watch demo</button></div>`
++ $('#railEnd').innerHTML=`<div class="profile"><span class="en-mark">${ico('lotus',21)}</span><div><b>${esc(office().name)}</b><small>Practice book</small></div></div>`
++ $('#bar').innerHTML=`<div class="mobilemenu">${tool('Menu','menu','menu')}</div><div class="search global">${ico('search',20)}
++  <input id="lookup" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits" placeholder="Search members" autocomplete="off" aria-label="Search members">
++  <kbd>F2</kbd><div id="hits" role="listbox" aria-label="Member search results" hidden></div></div>
++  <div class="headend"><span class="en-today">${enDate(S.today)} · KST</span>${badge('Practice','sand')}<div class="divider"></div>
++  <div class="live"><i></i><span id="live"></span></div>${tool('Refresh the practice book','refresh','refresh')}</div>`
++ statusMark()
++ paintPage()
++ tagSearchFields();resumeSearch(query)
++}
++function englishSearch(input){
++ const q=input.value.trim(),hits=$('#hits')
++ hits.hidden=!q
++ if(q)hits.innerHTML=matchPeople('member',q,7).map(r=>`<button data-fn="detail" data-arg="${esc(r.id)}"><b>${esc(r.name)}</b><small>${esc(r.code)}</small></button>`).join('')||'<p>No matching members</p>'
++ updateSuggestions(input)
++}
++function englishPage(){
++ $('#page').innerHTML=S.page==='bellkeeper'?bellkeeperPage():enList()
++ counterWatchBanner()
++}
++function enList(){
++ const k=S.page
++ let list=[...rows(k)],summary='',tools='',intro=''
++ const tabs=(entries)=>`<div class="en-tabs">${entries.map(([key,label])=>`<button data-fn="filter" data-arg="${key}" aria-pressed="${S.filter===key}">${label}</button>`).join('')}</div>`
++ const sum=items=>items.reduce((a,r)=>a+BigInt(r.amount),0n)
++ if(k==='member'){
++  list=(S.search?matchPeople('member',S.search,list.length):list).sort((a,b)=>a.name.localeCompare(b.name,'en'))
++  summary=S.search?`Search results for “${esc(S.search)}”`:`${new Set(list.map(enHouse)).size} households · ${list.filter(enMail).length} postal opt-in${list.filter(enMail).length===1?'':'s'}`
++  if(S.search)tools=btn('Clear search','clearFilters','x')
++  else tools=tabs([['all','Everyone'],['post','Postal opt-ins']])
++  tools+=btn('New member','enNew','plus','primary',k)
++  if(S.filter==='post')list=list.filter(enMail)
++  intro='Open a profile to see household links or change postal consent. Only anonymous group numbers go to the workers.'
++ }else if(k==='plan'){
++  list.sort(enSort)
++  const today=list.filter(r=>r.day===S.today)
++  summary=`${today.length} today · ${today.filter(r=>r.state==='done').length} complete`
++  intro='Times use Korea Standard Time. Add an appointment at an existing start time to try the conflict check.'
++  tools=tabs([['all','All dates'],['today','Today']])+btn('New appointment','enNew','plus','primary',k)
++  if(S.filter==='today')list=today
++ }else if(k==='request'){
++  list.sort((a,b)=>currentDue(b)-currentDue(a))
++  summary=`${enMoney(list.reduce((s,r)=>s+BigInt(currentDue(r)),0n))} outstanding`
++  tools=tabs([['all','All requests'],['due','Outstanding'],['paid','Paid']])+btn('New request','enNew','plus','primary',k)
++  if(S.filter!=='all')list=list.filter(r=>!!currentDue(r)===(S.filter==='due'))
++  intro='Record a partial payment or settle the remaining balance. The cashbook updates immediately.'
++ }else if(k==='ledger'){
++  if(S.start)list=list.filter(r=>r.day>=S.start&&r.day<=S.end)
++  const incoming=sum(list.filter(r=>r.flow==='in')),outgoing=sum(list.filter(r=>r.flow==='out'))
++  summary=`${S.start?'Today':'All dates'} · ${enMoney(incoming)} in · ${enMoney(outgoing)} out · ${enMoney(incoming-outgoing)} net`
++  tools=(S.start?btn('All dates','clearFilters'):btn('Today','todayLedger'))+btn('New entry','enNew','plus','primary',k)
++  intro='Open a transaction to see the payment method and any linked request. All amounts are in Korean won.'
++ }else if(k==='event'){
++  tools=btn('New event','enNew','plus','primary',k)
++  summary='Temple services and offerings'
++  intro='Open an event to review registrations, fees and reserved places.'
++ }else if(k==='spirit'){
++  tools=btn('New memorial','enNew','plus','primary',k)
++  summary='Remembrance records'
++  intro='Open a record to see the family contact and related service requests.'
++ }
++ return `<section class="bk en-list">
++   <div class="bk-head"><div><h1>${enTitles[k]}</h1><p>${summary}</p></div><div class="en-tools">${tools}</div></div>
++   <div class="bk-panel"><div class="bk-head"><h2>${list.length} ${list.length===1?'record':'records'}</h2>${goLink('Back to Bellkeeper','bellkeeper')}</div>
++    <p class="bk-notice">${intro}</p>${list.map(enLine).join('')||empty('No records in this view','book')}</div></section>`
++}
++function enLine(r){
++ const {kind:k,id}=r
++ let sub='',value='',action=''
++ if(k==='member'){
++  sub=r.link?'Household of '+person(r):'Household head'
++  value=enMail(r)?'Postal opt-in':'No postal consent'
++ }else if(k==='plan'){
++  sub=enDate(r.day)+' · '+(r.place||'No location')
++  value=r.state==='done'?'Completed':'Scheduled'
++  action=btn(r.state==='done'?'Reopen':'Complete','complete','','soft mini',id)
++ }else if(k==='request'){
++  sub=person(r)+' · '+enDate(r.day)
++  value=currentDue(r)?enMoney(currentDue(r))+' due':'Paid · '+enMoney(paid(r))
++  if(currentDue(r))action=btn('Payment','pay','','soft mini',id)
++ }else if(k==='ledger'){
++  sub=[enDate(r.day),r.link?person(r):'',enLabels.get(r.method)].filter(Boolean).join(' · ')
++  value=(r.flow==='in'?'+ ':'− ')+enMoney(r.amount)
++ }else if(k==='event'){
++  sub=enDate(r.day)+' – '+enDate(r.end)+' · '+r.place
++  value=enMoney(r.amount)
++ }else if(k==='spirit'){
++  sub='Family contact · '+person(r)
++  value=enDate(r.day)
++ }
++ return `<div class="en-line"><button data-fn="detail" data-arg="${esc(id)}"><span class="en-id">${esc(k==='plan'?r.time:r.code)}</span>
++ <span class="en-name"><b>${esc(r.name)}</b><small>${esc(sub)}</small></span><strong class="${r.flow==='out'?'en-out':''}">${esc(value)}</strong>${ico('right',16)}</button>${action}</div>`
++}
++actions.detail=id=>{
++ const r=find(id)
++ if(!r||!enKinds[r.kind])return
++ let fields=[],related=[],commands=''
++ const join=(type,key)=>rows(type).filter(x=>x[key]===id)
++ switch(r.kind){
++  case 'member':
++   fields=[['Dharma name',r.dharma],['Household',r.link?(r.relation==='배우자'?'Spouse of ':'Family of ')+person(r):'Household head'],['Phone',r.phone],['Address',r.address],['Postal consent',enMail(r)?'Opted in':'No consent']]
++   related=[...rows('member').filter(x=>x.id!==id&&enHouse(x)===enHouse(r)),...join('spirit','link'),...join('request','link')]
++   if(r.address&&!r.addressUnknown)commands=btn(enMail(r)?'Withdraw postal consent':'Grant practice consent','enConsent','bkMail','soft',id)
++   break
++  case 'event':
++   fields=[['Starts',enDate(r.day)],['Ends',enDate(r.end)],['Location',r.place],['Fee',enMoney(r.amount)]]
++   related=join('request','eventId')
++   commands=btn('Register a member','enRegister','plus','primary',id)
++   break
++  case 'spirit':
++   fields=[['Family contact',person(r)],['Relationship',r.relation==='부'?'Father':r.relation],['Memorial date',enDate(r.day)]]
++   related=join('request','spiritId')
++   break
++  case 'plan':
++   fields=[['Date',enDate(r.day)],['Start time',r.time+' KST'],['Location',r.place],['Status',r.state==='done'?'Completed':'Scheduled']]
++   commands=btn(r.state==='done'?'Reopen':'Mark complete','complete','check','primary',id)
++   break
++  case 'request':
++   fields=[['Member',person(r)],['Date',enDate(r.day)],['Intention',r.intention],['Place',r.place],['Total',enMoney(r.amount)],['Paid',enMoney(paid(r))],['Outstanding',enMoney(currentDue(r))]]
++   related=join('ledger','requestId')
++   if(currentDue(r)>0)commands=btn('Record payment','pay','wallet','primary',id)
++   break
++  case 'ledger':
++   fields=[['Date',enDate(r.day)],['Member',r.link?person(r):''],['Category',enLabels.get(r.category)],['Method',enLabels.get(r.method)],['Note',r.note],[r.flow==='in'?'Received':'Spent',enMoney(r.amount)]]
++   if(find(r.requestId))related=[find(r.requestId)]
++   break
++ }
++ const linked=related.map(x=>`<button class="en-related" data-fn="detail" data-arg="${esc(x.id)}"><span>${enKinds[x.kind]} · ${esc(x.code)}</span><b>${esc(x.name)}${x.kind==='request'?' · '+esc(person(x)):x.kind==='ledger'?' · '+enMoney(x.amount):''}</b>${ico('right',16)}</button>`).join('')
++ showLayer(enKinds[r.kind],`<div class="summary"><h2>${esc(r.name)}</h2>${badge(r.code)}</div><dl class="fields">${fields.filter(([,v])=>!!v).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
++ ${linked?`<h3>Linked records</h3>${linked}`:''}
++ <p class="bk-note">Practice only · No real funds or messages are sent.</p>`,btn('Close','close')+commands)
++}
++actions.enConsent=id=>{
++ const r=find(id)
++ if(!r||r.kind!=='member'||!r.address||r.addressUnknown)return
++ const allow=!r.allowPost
++ showLayer(allow?'Grant practice consent?':'Withdraw practice consent?',`<p class="bk-notice">${esc(r.name)} · ${esc(r.address)}</p>
++ <p>This changes eligibility in the next postal review. The worker only receives a group number. Nothing will be mailed.</p>`,
++ btn('Cancel','close')+btn(allow?'Grant consent':'Withdraw consent','enConfirmConsent','bkMail','primary',id+'|'+r.rev))
++}
++actions.enConfirmConsent=async arg=>{
++ const [id,rev]=arg.split('|'),r=find(id)
++ if(!r||r.kind!=='member'||r.rev!==Number(rev))throw Error('Member changed. Reopen the profile.')
++ await enUpdate({...r,allowPost:!r.allowPost||null},r.allowPost?'Postal consent withdrawn.':'Postal consent recorded.')
++}
++actions.complete=async id=>{
++ const r=find(id)
++ if(!r||r.kind!=='plan')return
++ await enUpdate({...r,state:r.state==='done'?'open':'done'},'Schedule updated.')
++}
++async function enUpdate(row,message){
++ await api('save',{op:'save',row,nonce:nonce(),day:S.today})
++ closeLayer(true);await sync(true);draw();toast(message)
++}
++const enAmount=(value,max=9999999999)=>`<label class="field wide"><span>Amount in Korean won (₩)</span><input name="amount" id="field-amount" type="number" required value="${value}" min="1" max="${max}" step="1" inputmode="numeric"></label>`
++const enInput=(label,key,def='',type='text',required=true)=>`<label class="field"><span>${label}</span><input name="${key}" type="${type}" value="${esc(def)}" maxlength="100" ${required?'required':''}></label>`
++const enMethod=()=>select('Payment method','method','현금',enMethods,true)
++const enMembers=()=>[...rows('member')].sort((a,b)=>a.name.localeCompare(b.name,'en'))
++const enMember=(optional,event)=>{
++ const registered=new Set(event?rows('request').filter(r=>r.eventId===event.id).map(r=>r.link):[])
++ const members=enMembers().filter(r=>!registered.has(r.id)).map(r=>[r.id,r.name])
++ if(!members.length&&!optional)throw Error('All members are already registered for this event.')
++ return select('Member','link','',[...(optional?[['','No member']]:[]),...members],true)
++}
++actions.pay=id=>{
++ const r=find(id)
++ if(!r||r.kind!=='request'||!currentDue(r)||r.originId)return
++ const due=currentDue(r)
++ enForm('Record a payment',`<div class="wide en-balance"><b>${esc(person(r))} · ${esc(r.name)}</b>
++ <p>Outstanding <strong>${enMoney(due)}</strong></p></div>
++ ${enAmount(due,due)}${enMethod()}${enInput('Note (optional)','note','','text',false)}`,'Save payment',(d,day)=>({
++  row:{kind:'ledger',requestId:id,name:r.name,link:r.link,guest:r.guest,amount:+d.amount,day,category:r.category,method:d.method,flow:'in',note:d.note},
++  requestRev:r.rev,expectedDue:due
++ }))
++}
++actions.enNew=kind=>{
++if(kind==='member'){
++  const heads=enMembers().filter(r=>!r.link).map(r=>[r.id,'Join '+r.name+'’s household'])
++  enForm('New member',`${enInput('Full name','name')}${enInput('Dharma name (optional)','dharma','','text',false)}
++   ${select('Household','link','',[['','Start a new household'],...heads],true)}
++   ${enInput('Fictional address (optional)','address','','text',false)}`,'Save member',d=>({row:{kind,...d,link:d.link||null,relation:d.link?'가족':'대주'}}))
++ }
++ if(kind==='spirit')enForm('New memorial',`${enInput('Name of the deceased','name')}${enInput('Memorial date','day',S.today,'date')}${enMember(false)}${enInput('Relationship (optional)','relation','','text',false)}`,'Save memorial',d=>({row:{...d,kind,calendar:'양력'}}))
++ if(kind==='event')enForm('New event',`${enInput('Event name','name')}${enInput('Location','place')}${enInput('Starts','day',S.today,'date')}${enInput('Ends','end',S.today,'date')}${enAmount('')}`,'Save event',d=>{
++  if(d.day>d.end)throw Error('The end date must be on or after the start date.')
++  return {row:{...d,kind,amount:+d.amount,category:'행사'}}
++ })
++ if(kind==='plan')enForm('New appointment',`${enInput('Title','name')}${enInput('Location','place')}${enInput('Date','day',S.today,'date')}${enInput('Start time (KST)','time','10:30','time')}`,'Save appointment',d=>({row:{...d,kind}}))
++ if(kind==='request')enRequest()
++ if(kind==='ledger')enForm('New cashbook entry',`${select('Direction','direction','in',[['in','Donation received'],['out','Expense']])}${enInput('Description','name')}${enMember(true)}${enAmount('')}${enMethod()}`,'Save entry',(d,day)=>({
++  row:{kind,name:d.name,day,amount:+d.amount,method:d.method,flow:d.direction,link:d.link||null,category:d.direction==='in'?'시주':'기타 지출'}
++ }))
++}
++actions.enRegister=id=>enRequest(find(id))
++function enRequest(event){
++ enForm(event?'Register a member':'New request',`${event?`<div class="wide en-balance"><b>${esc(event.name)}</b><p>${enMoney(event.amount)} · ${enDate(event.day)}</p></div>`:enInput('Service name','name')+select('Type','category','기도',[['기도','Prayer'],['축원','Blessing'],['연등','Lantern']])}
++ ${enMember(false,event)}${event?'':enAmount('')}${enInput('Intention (optional)','intention','','text',false)}`,'Save request',(d,day)=>({
++  row:{kind:'request',name:event?.name||d.name,link:d.link,day:event?.day||day,end:event?.end,eventId:event?.id,category:event?.category||d.category,amount:event?.amount||+d.amount,intention:d.intention}
++ }))
++}
++function enForm(title,fields,submit,operation){
++ const book=S.instance,day=S.today,key=nonce()
++ showLayer(title,`<div class="formgrid">${fields}</div>
++  <p class="bk-note">${enDate(day)} · Fictional details only. Saving changes the practice book and expires any previous check.</p>`,
++  btn('Cancel','close')+`<button type="submit" class="btn primary">${ico('check')}${submit}</button>`,'narrow','record')
++ const form=$('#record')
++ form.noValidate=true
++ form.onsubmit=async e=>{
++  e.preventDefault()
++  const save=form.querySelector('[type="submit"]')
++  if(save.disabled)return
++  save.disabled=true
++  try{
++   const invalid=form.querySelector(':invalid')
++   if(invalid){
++    invalid.focus()
++    throw Error(invalid.name==='amount'?'Enter a whole amount from ₩1 to '+enMoney(invalid.max)+'.':'Enter a valid '+(invalid.closest('label')?.querySelector('span')?.innerText||'value').toLowerCase()+'.')
++   }
++   const item=operation(Object.fromEntries(new FormData(form)),day)
++   const row=item.row,tracked=['ledger','request'].includes(row.kind)
++   if(!row.name?.trim()||['plan','event'].includes(row.kind)&&!row.place?.trim())throw Error('Enter a title and any required location.')
++   await sync()
++   if(!form.isConnected)return
++   if(S.instance!==book||day!==S.today)throw Error('The book or date changed. Reopen the form.')
++   if(tracked&&!row.requestId){
++    const similar=similarEntries(row)
++    if(similar.length){
++     if(!confirm('A matching record already exists. Is this a separate entry?'))return
++     item.similarRev=similar[0].rev
++    }
++   }
++   const op={op:'save',nonce:key,day,workingDay:day,...item}
++   const result=tracked?await verifiedEntry(form,op):await api('save',op)
++   if(!result||!form.isConnected)return
++   closeLayer(true)
++   await sync(true);draw()
++   if(find(result.id))actions.detail(result.id)
++   toast('Saved to the practice book · '+result.code)
++  }catch(err){problem(err)}finally{save.disabled=false}
++ }
++}
++actions.lastCounter=async()=>{
++ S.status=await api('status');counterWatchBanner()
++ const marker=S.status.counterWatch
++ if(!marker||marker.book!==S.instance)throw Error('A matching save reference is unavailable. Review the cashbook before entering another payment.')
++ const proof=await api('work',{op:'lookupCounter',nonce:marker.nonce})
++ if(!proof?.found){
++  showLayer('Save unconfirmed','<p>Do not enter this twice. Review the cashbook and check again after the desk reconnects.</p>',btn('Close','close')+btn('Check again','lastCounter','refresh','primary'))
++  return
++ }
++ await updateCounterWatch('confirmed',marker.nonce,false,proof.code)
++ closeLayer(true);await sync(true);draw()
++ if(find(proof.id))actions.detail(proof.id)
++ toast('Previous entry found · '+proof.code)
++}
+diff --git a/English/index.html b/English/index.html
+new file mode 100644
+index 0000000..cd8e914
+--- /dev/null
++++ b/English/index.html
+@@ -0,0 +1,43 @@
++<!doctype html>
++<html lang="en" data-layout="modern">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<title>Bellkeeper English · Keumkang Desk</title>
++<link rel="icon" href="lotus.svg">
++<link rel="stylesheet" href="style.css">
++<link rel="stylesheet" href="layouts.css">
++<script src="icons.js" defer></script>
++<script src="app.js" defer></script>
++<script src="search.js" defer></script>
++<script src="forms.js" defer></script>
++<script src="list.js" defer></script>
++<script src="dates.js" defer></script>
++<script src="subscriptions.js" defer></script>
++<script src="screen.js" defer></script>
++<script src="counter.js" defer></script>
++<link rel="stylesheet" href="counter.css">
++<link rel="stylesheet" href="workflow.css">
++<link rel="stylesheet" href="bellkeeper.css">
++<script src="bellkeeper.js" defer></script>
++<link rel="stylesheet" href="bk-console.css">
++<script src="bk-console.js" defer></script>
++<link rel="stylesheet" href="english.css">
++<script src="english.js" defer></script>
++</head>
++<body>
++<div id="shell">
++<aside id="rail">
++  <button class="brand" data-go="bellkeeper"><img src="lotus.svg" width="42" height="42" alt=""><b>Keumkang <small>Desk</small></b></button>
++  <nav id="nav" aria-label="Practice book"></nav>
++  <div id="railEnd"></div>
++</aside>
++<div id="workspace">
++  <header id="bar"></header>
++  <main id="page" tabindex="-1"><p class="loading">Opening the practice book…</p></main>
++</div>
++</div>
++<div id="layer"></div>
++<div id="message" role="status" aria-live="polite"></div>
++<div id="paper"></div>
++</body></html>
+diff --git a/English/signed-out.html b/English/signed-out.html
+new file mode 100644
+index 0000000..d3cec8e
+--- /dev/null
++++ b/English/signed-out.html
+@@ -0,0 +1,5 @@
++<!doctype html>
++<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
++<title>Signed out · Bellkeeper English</title><link rel="stylesheet" href="style.css"></head>
++<body><main class="panel pad"><h1>Session closed</h1>
++<p>Double-click Bellkeeper English on the desktop to open your practice book.</p></main></body></html>
+diff --git a/EnglishPractice.cs b/EnglishPractice.cs
+new file mode 100644
+index 0000000..47f2c5b
+--- /dev/null
++++ b/EnglishPractice.cs
+@@ -0,0 +1,49 @@
++namespace KeumkangDesk;
++
++// Only the dedicated presentation binary uses these labels, and only when seeding
++// an empty practice book. Category, calendar, payment and relationship codes stay native.
++internal static class EnglishPractice
++{
++#if BELLKEEPER_DEMO && BELLKEEPER_ENGLISH
++    internal static bool Enabled => true;
++#else
++    internal static bool Enabled => false;
++#endif
++    internal static string Title => Enabled ? "Bellkeeper English" : "해주 종무실";
++
++    static readonly Dictionary<string,string> Labels = new() {
++        ["연화사"]="Yeonhwa Temple", ["연습용 사찰"]="Practice office",
++        ["김서윤"]="Seo-yun Kim", ["이도현"]="Do-hyeon Lee", ["정연화"]="Yeon-hwa Jeong",
++        ["한지우"]="Ji-woo Han", ["최보현"]="Bo-hyeon Choi", ["박선우"]="Seon-woo Park",
++        ["유정희"]="Jeong-hui Yu", ["서지훈"]="Ji-hun Seo", ["오수진"]="Su-jin Oh",
++        ["이은영"]="Eun-yeong Lee", ["강선재"]="Seon-jae Kang", ["문지호"]="Ji-ho Mun",
++        ["남하늘"]="Ha-neul Nam", ["윤소담"]="So-dam Yun", ["송은채"]="Eun-chae Song",
++        ["김민호"]="Min-ho Kim", ["김정수"]="Jeong-su Kim",
++        ["백일기도"]="100-day prayer", ["가족 연등"]="Family lantern", ["영가 천도재"]="Memorial service",
++        ["약사기도"]="Healing prayer", ["학업 성취 기도"]="Prayer for academic success",
++        ["대웅전 불사 시주"]="Main Hall renovation gift", ["공양간 식재료"]="Kitchen supplies",
++        ["새벽 예불"]="Morning chanting", ["사시 불공"]="Morning offering",
++        ["신도회 정기 모임"]="Members’ meeting", ["저녁 예불"]="Evening chanting",
++        ["정기 법회"]="Dharma service", ["공양 봉사"]="Volunteer meal service",
++        ["대웅전"]="Main Hall", ["교육관"]="Learning Center", ["법당"]="Dharma Hall",
++        ["공양간"]="Temple kitchen", ["가-12"]="A-12", ["가-13"]="A-13",
++        ["가족의 건강과 평안"]="Health and peace for the family", ["극락왕생"]="Rebirth in the Pure Land"
++    };
++
++    internal static void LocalizeSample(Row r)
++    {
++        static string? Translate(string? text) => text == null ? null : Labels.GetValueOrDefault(text,text);
++        r.Name=Translate(r.Name);
++        r.Place=Translate(r.Place);
++        r.Intention=Translate(r.Intention);
++        r.Address=Translate(r.Address);
++        if(r.Kind=="member" && r.Phone!=null){
++            int i=int.Parse(r.Phone[^4..])-1000;
++            string[] places=["Jongno, Seoul","Goyang, Gyeonggi","Seo, Incheon","Eunpyeong, Seoul"];
++            r.Address=$"{i+1} Practice Lane, {places[i%4]}";
++            string[] names=["Boryeonhwa","Wonmyeong","Jihyesim","Cheongun","Bohyeonsim","Dowon","Jabihaeng","Mujin",
++                "Hyean","Jeonghwa","Ilsim","Jimyeong","Suwol","Haein","Jeongsim","Wongwang"];
++            r.Dharma=names[i];
++        }
++    }
++}
+diff --git a/KeumkangDesk.csproj b/KeumkangDesk.csproj
+index 5a01355..6e5a772 100644
+--- a/KeumkangDesk.csproj
++++ b/KeumkangDesk.csproj
+@@ -31,4 +31,28 @@
+     <PackageReference Include="MySqlConnector" Version="2.6.2" />
+     <EmbeddedResource Include="Ui/*" />
+   </ItemGroup>
++  <!-- The presentation binary only ever runs a separate practice book. -->
++  <PropertyGroup Condition="'$(BellkeeperDemo)' == 'true'">
++    <DefineConstants>$(DefineConstants);BELLKEEPER_DEMO</DefineConstants>
++    <AssemblyName>Bellkeeper-Desk</AssemblyName>
++    <Product>해주 종무실 · Bellkeeper</Product>
++    <BellkeeperAssets Condition="'$(BellkeeperAssets)' == ''">../dist/Bellkeeper</BellkeeperAssets>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(BellkeeperDemo)' == 'true' And '$(BellkeeperEnglish)' == 'true'">
++    <DefineConstants>$(DefineConstants);BELLKEEPER_ENGLISH</DefineConstants>
++    <AssemblyName>Bellkeeper-English</AssemblyName>
++    <Product>Bellkeeper English · Keumkang Desk</Product>
++    <Description>English practice edition of Haeju with Bellkeeper Live</Description>
++  </PropertyGroup>
++  <ItemGroup Condition="'$(BellkeeperDemo)' == 'true' And '$(BellkeeperEnglish)' == 'true'">
++    <EmbeddedResource Remove="Ui/index.html;Ui/signed-out.html" />
++    <EmbeddedResource Include="English/*" LogicalName="English.Ui.%(Filename)%(Extension)" />
++  </ItemGroup>
++  <ItemGroup Condition="'$(BellkeeperDemo)' == 'true'">
++    <EmbeddedResource Include="$(BellkeeperAssets)/Bellkeeper.html" LogicalName="Demo.Office" />
++    <EmbeddedResource Include="$(BellkeeperAssets)/Reconciliation.html" LogicalName="Demo.Bank" />
++    <EmbeddedResource Include="$(BellkeeperAssets)/Bellkeeper.mp4" LogicalName="Demo.Movie" />
++    <EmbeddedResource Include="$(BellkeeperAssets)/Bellkeeper.srt" LogicalName="Demo.English" />
++    <EmbeddedResource Include="$(BellkeeperAssets)/Bellkeeper.ko.srt" LogicalName="Demo.Korean" WithCulture="false" />
++  </ItemGroup>
+ </Project>
+diff --git a/Program.cs b/Program.cs
+index 38819a7..50e01d1 100644
+--- a/Program.cs
++++ b/Program.cs
+@@ -17,7 +17,7 @@ internal static class Program
+         bool quiet=args.Contains("--headless");
+         string? Arg(string flag){var i=Array.IndexOf(args,flag);return i>=0 && i+1<args.Length ? args[i+1]:null;}
+         string? endpoint=Arg("--endpoint");
+-        bool demo=args.Contains("--demo");
++        bool demo=Bellkeeper.Enabled||args.Contains("--demo");
+         if(args.Contains("--survey"))return demo?2:OfficeSurvey.Run(Arg("--data"),quiet,Arg("--report"),Arg("--desk"));
+         if(args.Contains("--check-source")){
+             if(demo||quiet&&Arg("--data")==null)return 2;
+@@ -25,6 +25,10 @@ internal static class Program
+         }
+         string folder=Path.GetFullPath(Arg("--data")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KeumkangDesk",demo?"practice":"office"));
+         if((quiet && (endpoint==null || Arg("--data")==null)) || (demo && !quiet && Arg("--data")!=null))return 2;
++        // Keep one tray process for this Windows user. A full exit and restart
++        // starts a fresh book without overwriting an earlier rehearsal.
++        string? presentation=Bellkeeper.Enabled&&!quiet?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Bellkeeper",EnglishPractice.Enabled?"KeumkangEnglishPractice":"KeumkangLivePractice"):null;
++        if(presentation!=null)folder=Path.Combine(presentation,Util.Today+"-"+Util.Id());
+         bool rescue=args.Contains("--rescue");
+         if(demo&&(args.Contains("--book")||rescue))return 2;
+         Books books;
+@@ -38,10 +42,10 @@ internal static class Program
+             folder=books.Folder;
+         }
+         catch{
+-            if(!quiet)System.Windows.Forms.MessageBox.Show("별도 장부를 열 수 없습니다. 기본 장부에서 다시 확인하세요.","해주 종무실");
++            if(!quiet)System.Windows.Forms.MessageBox.Show(EnglishPractice.Enabled?"Could not open the practice book. Check the local data folder.":"별도 장부를 열 수 없습니다. 기본 장부에서 다시 확인하세요.",EnglishPractice.Title);
+             return 2;
+         }
+-        var key=Util.Dig(folder.ToUpperInvariant())[..26];
++        var key=Util.Dig((presentation??folder).ToUpperInvariant())[..26];
+         bool starting=true;
+         using var signal=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\KKDesk-"+key,out bool first);
+         using var toSetup=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\KKDesk-setup-"+key);
+@@ -50,10 +54,11 @@ internal static class Program
+         using var toCounter=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\KKDesk-counter-"+key);
+         using var toRestore=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\KKDesk-restore-"+key);
+         string entry=books.RecoverySource!=null?"restore":args.Contains("--counter")?"counter":demo?"":args.Contains("--restore")?"restore":args.Contains("--transition")?"bridge":args.Contains("--connect")?"join":args.Contains("--setup")?"setup":"";
++        if(Bellkeeper.Enabled&&entry=="")entry="bellkeeper";
+         using var running=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\Haeju-version-"+ReleaseInfo.Version+"-"+key,out bool otherVersion);
+         if(!first){
+             if(otherVersion){
+-                if(!quiet)MessageBox.Show("이 PC의 장부가 다른 버전으로 열려 있습니다. 먼저 입력을 마치고 시계 옆 해주 아이콘에서 해주 종료를 누른 뒤 "+ReleaseInfo.Version+" 버전을 다시 여세요.","해주 · 버전 확인");
++                if(!quiet)MessageBox.Show(EnglishPractice.Enabled?"Exit the previous version of Bellkeeper English from the Windows tray before restarting.":"이 PC의 장부가 다른 버전으로 열려 있습니다. 먼저 입력을 마치고 시계 옆 해주 아이콘에서 해주 종료를 누른 뒤 "+ReleaseInfo.Version+" 버전을 다시 여세요.",EnglishPractice.Enabled?EnglishPractice.Title:"해주 · 버전 확인");
+                 return 2;
+             }
+             if(!quiet)(entry switch{"bridge"=>toTransition,"join"=>toJoin,"setup"=>toSetup,"restore"=>toRestore,"counter"=>toCounter,_=>signal}).Set();
+@@ -75,7 +80,7 @@ internal static class Program
+             desk.StartSharing().GetAwaiter().GetResult();
+             void Open(string target=""){
+                 try{Process.Start(new ProcessStartInfo(Url(target)){UseShellExecute=true});}
+-                catch{System.Windows.Forms.MessageBox.Show("기본 브라우저를 열 수 없습니다. 기본 앱 설정을 확인해 주세요.","해주 종무실");}
++                catch{System.Windows.Forms.MessageBox.Show(EnglishPractice.Enabled?"Check your default browser in Windows settings.":"기본 브라우저를 열 수 없습니다. 기본 앱 설정을 확인해 주세요.",EnglishPractice.Title);}
+             }
+             if(quiet){
+                 string staging=endpoint+"."+Util.Id()+".tmp";
+@@ -87,23 +92,23 @@ internal static class Program
+                 System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
+                 using var menu=new ContextMenuStrip();
+                 using var icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??SystemIcons.Application;
+-                using var tray=new NotifyIcon {Icon=icon,Text=demo?"해주 종무실 · 연습":"해주 · "+books.Current.Name,ContextMenuStrip=menu,Visible=true};
+-                menu.Items.Add("해주 열기",null,(_,_)=>Open());
++                using var tray=new NotifyIcon {Icon=icon,Text=EnglishPractice.Enabled?"Bellkeeper English · Practice":Bellkeeper.Enabled?"Bellkeeper Live · 해주 연습":demo?"해주 종무실 · 연습":"해주 · "+books.Current.Name,ContextMenuStrip=menu,Visible=true};
++                menu.Items.Add(EnglishPractice.Enabled?"Open Bellkeeper English":Bellkeeper.Enabled?"Bellkeeper 열기":"해주 열기",null,(_,_)=>Open());
+                 if(!demo){
+                     menu.Items.Add("간편 창구",null,(_,_)=>Open("counter"));
+                     menu.Items.Add("처음 설정",null,(_,_)=>Open("setup"));
+                     menu.Items.Add("전환 모드",null,(_,_)=>Open("bridge"));
+                     menu.Items.Add("PC 연결",null,(_,_)=>Open("join"));
+                 }
+-                menu.Items.Add("자료 폴더",null,(_,_)=>Process.Start(new ProcessStartInfo(folder){UseShellExecute=true}));
+-                menu.Items.Add("해주 종료",null,(_,_)=>{
+-                    var msg=desk.IsSharing?"연결된 PC의 작업이 중단됩니다. 종무실을 종료할까요?":"작업 중인 내용을 저장하셨나요? 종무실을 종료할까요?";
+-                    if(System.Windows.Forms.MessageBox.Show(msg,"해주 종무실",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes)System.Windows.Forms.Application.ExitThread();
++                menu.Items.Add(EnglishPractice.Enabled?"Practice files":"자료 폴더",null,(_,_)=>Process.Start(new ProcessStartInfo(folder){UseShellExecute=true}));
++                menu.Items.Add(EnglishPractice.Enabled?"Exit Bellkeeper English":"해주 종료",null,(_,_)=>{
++                    var msg=EnglishPractice.Enabled?"Exit Bellkeeper English? Reopening starts a fresh practice book. This book will stay on this PC.":desk.IsSharing?"연결된 PC의 작업이 중단됩니다. 종무실을 종료할까요?":"작업 중인 내용을 저장하셨나요? 종무실을 종료할까요?";
++                    if(System.Windows.Forms.MessageBox.Show(msg,EnglishPractice.Title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes)System.Windows.Forms.Application.ExitThread();
+                 });
+                 tray.DoubleClick+=(_,_)=>Open();
+                 using var check=new System.Windows.Forms.Timer{Interval=400};
+                 check.Tick+=(_,_)=>{
+-                    if(signal.WaitOne(0))Open();
++                    if(signal.WaitOne(0))Open(Bellkeeper.Enabled?"bellkeeper":"");
+                     if(toSetup.WaitOne(0))Open("setup");
+                     if(toTransition.WaitOne(0))Open("bridge");
+                     if(toJoin.WaitOne(0))Open("join");
+@@ -122,7 +127,7 @@ internal static class Program
+             var explanation=e is DeskError?e.Message:"실행할 수 없습니다. 폴더 권한과 디스크 여유 공간을 확인해 주세요. 원본 장부는 지우지 마세요.";
+             if(quiet && endpoint!=null)File.WriteAllText(endpoint+".error",e.GetType().Name+" "+explanation+"\n"+e.StackTrace);
+             else if(starting&&!demo&&!rescue&&e is DeskError {Status:not 409})books.OfferRecovery(explanation);
+-            else System.Windows.Forms.MessageBox.Show(explanation,"해주 종무실",MessageBoxButtons.OK,MessageBoxIcon.Error);
++            else System.Windows.Forms.MessageBox.Show(EnglishPractice.Enabled?"Unable to open the practice desk. Check disk space and folder permissions.":explanation,EnglishPractice.Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+             return 1;
+         }
+     }
+@@ -219,6 +224,7 @@ internal sealed class DeskServer
+             return info==null?source.LocalCode():info.Site.StartsWith("FILE",StringComparison.Ordinal)?null:info.Code;
+         }
+         var app=Create(o=>o.Listen(IPAddress.Loopback,0));
++        var bell=new Bellkeeper(store);
+         var shift=new SharingShift(quiet);
+         app.Lifetime.ApplicationStopping.Register(shift.Dispose);
+         if(!demo)app.Lifetime.ApplicationStarted.Register(()=>{
+@@ -230,6 +236,9 @@ internal sealed class DeskServer
+             var r=ctx.Request;string p=r.Path.Value??"";
+             if(r.Host.Host!="127.0.0.1" || r.Host.Port!=ctx.Connection.LocalPort || (r.Headers.Origin.Count>0 && r.Headers.Origin.ToString()!="http://"+r.Host))
+                 return Results.StatusCode(403);
++            if(Bellkeeper.Enabled&&p=="/favicon.ico")return Results.NoContent();
++            if(Bellkeeper.Enabled&&demo&&HttpMethods.IsGet(r.Method)&&p.StartsWith("/bellkeeper/",StringComparison.Ordinal))
++                return Bellkeeper.Media(ctx,p);
+             if(HttpMethods.IsGet(r.Method) && assets.TryGetValue(p=="/"?"/index.html":p,out var a))return Results.Bytes(a.Bytes,a.ContentType);
+             if(!p.StartsWith("/api/",StringComparison.Ordinal))return Results.NotFound();
+             string header=r.Headers.Authorization.ToString();
+@@ -237,6 +246,31 @@ internal sealed class DeskServer
+                 ctx.Response.OnCompleted(()=>{cancel.Cancel();return Task.CompletedTask;});return Json(new {ok=true});
+             }
+             session.Check(header);
++            if(Bellkeeper.Enabled&&demo&&p=="/api/bellkeeper"&&HttpMethods.IsPost(r.Method)){
++                var cmd=await Body<Bellkeeper.Request>(ctx,256);
++                if(r.Headers.Accept.ToString()=="application/x-ndjson"){
++                    ctx.Response.Headers.CacheControl="no-store";
++                    return Results.Stream(async stream=>{
++                        async Task Send(object item){
++                            session.Check(header);
++                            await stream.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(item,Util.Json)+"\n"),ctx.RequestAborted);
++                            await stream.FlushAsync(ctx.RequestAborted);
++                        }
++                        try{
++                            var value=await bell.Verify(cmd,r.Headers["X-Desk-Instance"].ToString(),ctx.RequestAborted,
++                                app.Lifetime.ApplicationStopping,x=>Send(new {progress=x}));
++                            await Send(new {complete=value});
++                        }catch{
++                            if(!ctx.RequestAborted.IsCancellationRequested){
++                                try{await Send(new {held=true});}catch{}
++                            }
++                        }
++                    },contentType:"application/x-ndjson");
++                }
++                var result=await bell.Verify(cmd,r.Headers["X-Desk-Instance"].ToString(),ctx.RequestAborted,app.Lifetime.ApplicationStopping);
++                session.Check(header);
++                return Json(result);
++            }
+             if(p=="/api/screen"&&HttpMethods.IsPost(r.Method))
+                 return Json(session.Handle(header,await Body<ScreenCommand>(ctx,512)));
+             string pref=Path.Combine(store.Folder,"layout.txt");
+@@ -261,6 +295,7 @@ internal sealed class DeskServer
+                 }finally{manage.Release();}
+             }
+             if(p=="/api/status")return Json(new {demo,repeat=!demo&&!net.IsClient?portable.Status():null,seat=ClientSetup()?kits.Preview():null,release=ReleaseInfo.Version,architecture=ReleaseInfo.Arch,rescue=!net.IsClient&&books.RecoverySource!=null&&store.Empty?books.RecoverySource:null,shift=shift.Status(),counterWatch=store.LastCounter(),idleMinutes=session.Minutes,book=!demo&&!net.IsClient?books.Current:null,copies=!demo&&!net.IsClient?store.CopySettings():null,installed=!demo && source.Installed,bridgeOptions=!demo&&!net.IsClient?transfer.Options():null,admin=!net.IsClient,operatorName=net.Operator,network=net.Info(),sandbox=quiet,
++                 bellkeeper=demo&&Bellkeeper.Enabled,bellkeeperEnglish=demo&&EnglishPractice.Enabled,bellkeeperLive=demo&&Bellkeeper.Available,
+                  large=File.Exists(reading),layout=File.Exists(pref)&&File.ReadAllText(pref)=="classic"?"classic":"modern"});
+             if(p=="/api/shortcut"&&HttpMethods.IsPost(r.Method)){
+                 if(PreparedCounter())throw DeskKits.Awaiting();
+diff --git a/Sample.cs b/Sample.cs
+index 97cfdef..6484e56 100644
+--- a/Sample.cs
++++ b/Sample.cs
+@@ -7,6 +7,7 @@ internal static class Sample
+     {
+         string Date(int n=0)=>Util.Now.AddDays(n).ToString("yyyy-MM-dd");
+         string Add(Row r,long paid=0,string method="현금"){
++            if(EnglishPractice.Enabled)EnglishPractice.LocalizeSample(r);
+             db.Save(new Entry("save",r,paid,method,Nonce:Util.Id(),Day:Date()),"연습 자료",true);
+             return r.Id;
+         }
+diff --git a/Tests/bellkeeper-change.mjs b/Tests/bellkeeper-change.mjs
+new file mode 100644
+index 0000000..3a1f91d
+--- /dev/null
++++ b/Tests/bellkeeper-change.mjs
+@@ -0,0 +1,23 @@
++// Synthetic profile only. Change an excluded name during the actual guest run.
++import {launchDesk} from './fixture.mjs'
++import {setTimeout as wait} from 'node:timers/promises'
++import assert from 'node:assert/strict'
++const d=await launchDesk({demo:true})
++try{
++  const {version,instance,today:day,rows}=await d.state()
++  const url=d.url.origin+'/api/bellkeeper'
++  const verify=(token=d.url.hash.slice(1))=>fetch(url,{
++    method:'POST',headers:{Authorization:'Bearer '+token,'X-Desk-Instance':instance,'Content-Type':'application/json'},
++    body:JSON.stringify({version,day}),signal:AbortSignal.timeout(310000)})
++  assert.equal((await verify('')).status,401)
++  const first=verify()
++  await wait(2000)
++  assert.equal((await verify()).status,409)
++  const row=rows.find(x=>x.kind==='member')
++  await d.save({...row,name:'변경 시험'})
++  const response=await first
++  assert.equal(response.status,409)
++  assert.deepEqual(Object.keys(await response.json()),['error'])
++  assert.equal((await verify()).status,409)
++  console.log('Rejected unauthenticated, concurrent, changed-during-run and stale starts. No result released.')
++}finally{await d.stop()}
+diff --git a/Tests/bellkeeper-english.mjs b/Tests/bellkeeper-english.mjs
+new file mode 100644
+index 0000000..5726fe2
+--- /dev/null
++++ b/Tests/bellkeeper-english.mjs
+@@ -0,0 +1,141 @@
++import {launchDesk} from './fixture.mjs'
++import {join,resolve} from 'node:path'
++import {pathToFileURL} from 'node:url'
++import assert from 'node:assert/strict'
++const {chromium}=await import(process.env.BELL_PLAYWRIGHT?pathToFileURL(resolve(process.env.BELL_PLAYWRIGHT)):'playwright-core')
++const d=await launchDesk()
++let browser
++try{
++ const status=await d.api('status')
++ assert.ok(status.demo&&status.bellkeeperEnglish&&status.bellkeeper)
++ console.log('English practice mode, live runtime available =',status.bellkeeperLive)
++ const errors=[]
++ browser=await chromium.launch({channel:process.env.BELL_BROWSER||'chrome',headless:true})
++ const p=await browser.newPage({viewport:{width:1440,height:930},locale:'ko-KR'})
++ p.setDefaultTimeout(6000)
++ p.on('pageerror',e=>{console.log('Script error:',e.message);errors.push(e.message)})
++ p.on('response',r=>{if(r.status()>=400&&r.status()!==409)errors.push([new URL(r.url()).pathname,r.status()])})
++ const shot=async name=>{if(process.env.BELL_SHOTS)await p.screenshot({path:join(process.env.BELL_SHOTS,'en-'+name+'.png')})}
++ const tap=sel=>p.locator(sel).first().click()
++ const act=fn=>tap(`[data-fn="${fn}"]`)
++ const nav=key=>tap(`#nav [data-go="${key}"]`)
++ const close=()=>tap('#layer [data-fn="close"]')
++ const submit=async()=>{
++  await tap('#record [type="submit"]')
++  await p.waitForSelector('#record',{state:'detached'})
++ }
++ const content=()=>p.locator('body').innerText()
++ const check=async()=>{
++  assert.doesNotMatch(await content(),/[가-힣]/)
++  assert.doesNotMatch(await p.evaluate(()=>[...document.querySelectorAll('[aria-label],[title],[placeholder]')].map(e=>[e.getAttribute('aria-label'),e.title,e.placeholder]).flat().join(' ')),/[가-힣]/)
++  assert.equal(await p.evaluate(()=>document.body.scrollWidth>innerWidth+1),false)
++ }
++ const verify=async()=>{
++  await act('bkConfirm');await check();await act('bkVerify')
++  await p.waitForSelector('.bk-ok,.bk-warn',{timeout:315000})
++  if(await p.locator('.bk-warn').count())console.log('Warning',await p.locator('#message').innerText())
++  assert.match(await content(),/24 operations blocked/)
++  await check()
++  assert.match(await content(),/4 allowed · 24 denied/)
++  await act('bkRole');assert.match(await content(),/EACCES/);await check();await close()
++  await act('bkPolicy');assert.match(await content(),/SHA-256 matches/);await check();await close()
++  await act('bkDetails');assert.match(await content(),/awaiting-review/);await check();await close()
++  console.log('Verified live run, guest policy and denials')
++ }
++ await p.goto(d.url.href)
++ await shot('load')
++ await p.waitForSelector('.bk')
++ assert.equal(await p.locator('html').getAttribute('lang'),'en')
++ await check()
++ assert.match(await content(),/₩566,000/)
++ assert.match(await content(),/₩300,000/)
++ await shot('home')
++ await act('bkGuide');await check();await close()
++ await act('bkFilm');await p.waitForFunction(()=>document.querySelector('video')?.currentTime>0.2)
++ assert.equal(await p.locator('video').evaluate(v=>Array.from(v.textTracks).find(t=>t.mode==='showing')?.language),'en')
++ await close()
++ for(const section of ['member','spirit','event','plan','request','ledger']){
++  await nav(section);await check()
++  await tap('.en-line [data-fn="detail"]');await check();await close()
++  await shot(section)
++ }
++ await p.fill('#lookup','Seo-yun')
++ await tap('#hits button')
++ assert.match(await content(),/Practice Lane/)
++ await check();await close()
++ await nav('bellkeeper')
++ for(const width of [360,768,1100,1440]){
++  await p.setViewportSize({width,height:930})
++  await check()
++  if(width===360)await shot('mobile')
++ }
++ console.log('Validated English menu, all lists, details, search, video subtitles and screen widths')
++ if(process.env.BELL_LIVE==='1'){await verify();await shot('verified')}
++ await tap('.bk-line [data-fn="pay"]')
++ await p.fill('#field-amount','30000');await check();await shot('payment')
++ await p.fill('#field-amount','300000')
++ await tap('#record [type="submit"]')
++ await p.waitForSelector('#record .alert:not([hidden])')
++ await check()
++ await p.fill('#field-amount','30000')
++ await submit()
++ assert.equal(await p.locator('#window-title').innerText(),'Cashbook entry')
++ await check();await shot('paid');await close()
++ assert.match(await content(),/₩596,000/)
++ assert.match(await content(),/₩270,000/)
++ assert.equal(await p.locator('.bk-ok').count(),0)
++ if(process.env.BELL_LIVE==='1')assert.match(await content(),/Book changed/)
++ await act('outstanding');assert.equal(await p.locator('.en-line').count(),2)
++ await nav('plan')
++ await act('enNew')
++ await p.fill('[name="name"]','Practice visit');await p.fill('[name="place"]','Main Hall')
++ await submit();await check();await close()
++ await tap('.en-line [data-fn="complete"]')
++ await p.waitForFunction(()=>document.body.innerText.includes('0 complete'))
++ await nav('member')
++ await tap('.en-line [data-fn="detail"]');await act('enConsent');await check();await act('enConfirmConsent')
++ await p.waitForFunction(()=>document.body.innerText.includes('1 postal opt-in'))
++ await nav('event')
++ await tap('.en-line [data-fn="detail"]');await act('enRegister');await check()
++ await p.selectOption('#record [name="link"]',{label:'Ha-neul Nam'})
++ await submit();await check();await close()
++ await nav('request');await act('enNew')
++ await p.fill('[name="name"]','Peace prayer');await p.fill('#field-amount','50000')
++ await submit();await check();await close()
++ await nav('ledger');await act('enNew')
++ await p.fill('[name="name"]','Teaching supplies');await p.selectOption('[name="direction"]','out');await p.fill('#field-amount','5000')
++ await submit();await check();await close()
++ await nav('bellkeeper')
++ assert.match(await content(),/₩591,000/)
++ console.log('Saved payment, schedule conflict, consent, event registration, prayer request, expense')
++ if(process.env.BELL_AGAIN==='1'){
++  await verify()
++  const report=await p.evaluate(()=>({clashes:bk.result.clashes,drafts:bk.result.drafts,net:bk.result.income-bk.result.expenses}))
++  assert.deepEqual(report,{clashes:1,drafts:1,net:591000})
++  console.log('Fresh check recomputed the edited book')
++ }
++ await nav('member');await act('enNew')
++ await p.fill('#record [name="name"]','Demo Member')
++ await p.fill('#record [name="address"]','17 Practice Lane')
++ await submit();await check();await close()
++ await nav('event');await act('enNew')
++ await p.fill('#record [name="name"]','Winter service')
++ await p.fill('#record [name="place"]','Dharma Hall')
++ await p.fill('#field-amount','50000')
++ await submit();await check();await close()
++ await nav('spirit');await act('enNew')
++ await p.fill('#record [name="name"]','Practice Memorial')
++ await submit();await check();await close()
++ await nav('bellkeeper')
++ assert.match(await content(),/17\s*16 households/)
++ await p.reload();await p.waitForSelector('.bk')
++ assert.match(await content(),/₩591,000/);await check()
++ assert.deepEqual(errors,[])
++ console.log('Reloaded persisted entries, no errors.')
++}catch(e){
++ if(browser&&process.env.BELL_SHOTS){
++  const p=browser.contexts()[0]?.pages()[0]
++  if(p){console.log((await p.locator('body').innerText()).slice(-560));await p.screenshot({path:join(process.env.BELL_SHOTS,'en-failure.png')})}
++ }
++ throw e
++}finally{await browser?.close();await d.stop()}
+diff --git a/Tests/bellkeeper-stream-change.mjs b/Tests/bellkeeper-stream-change.mjs
+new file mode 100644
+index 0000000..c7dd030
+--- /dev/null
++++ b/Tests/bellkeeper-stream-change.mjs
+@@ -0,0 +1,26 @@
++// Exercise a concurrent revision which leaves the projected worker inputs unchanged.
++import {launchDesk} from './fixture.mjs'
++import assert from 'node:assert/strict'
++const d=await launchDesk({demo:true})
++try{
++ const {version,instance,today:day,rows}=await d.state()
++ const post=token=>fetch(d.url.origin+'/api/bellkeeper',{method:'POST',
++  headers:{Authorization:'Bearer '+token,'X-Desk-Instance':instance,'Content-Type':'application/json',Accept:'application/x-ndjson'},
++  body:JSON.stringify({version,day}),signal:AbortSignal.timeout(310000)})
++ assert.equal((await post('')).status,401)
++ const response=await post(d.url.hash.slice(1))
++ assert.equal(response.status,200)
++ assert.match(response.headers.get('cache-control'),/no-store/)
++ assert.match(response.headers.get('content-type'),/application\/x-ndjson/)
++ const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
++ let raw=(await reader.read()).value
++ assert.match(raw,/cli /)
++ assert.doesNotMatch(raw,/complete|held|permit/)
++ const member=rows.find(x=>x.kind==='member')
++ await d.save({...member,name:'다른 연습 이름'})
++ for(;;){const next=await reader.read();if(next.done)break;raw+=next.value}
++ const messages=raw.trim().split('\n').map(x=>JSON.parse(x))
++ assert.deepEqual(messages.at(-1),{held:true})
++ assert.doesNotMatch(raw,/complete|report|income|다른 연습 이름|permit|receipt|010-0000/)
++ console.log('PASS authenticated live stream received during execution. Concurrent name-only change withheld final report.')
++}finally{await d.stop()}
+diff --git a/Tests/bellkeeper-trace.mjs b/Tests/bellkeeper-trace.mjs
+new file mode 100644
+index 0000000..cf70007
+--- /dev/null
++++ b/Tests/bellkeeper-trace.mjs
+@@ -0,0 +1,59 @@
++// Usage as for bellkeeper-ui.mjs, with BELL_ROOT set to the trusted source directory.
++import {launchDesk} from './fixture.mjs'
++import {resolve,join} from 'node:path'
++import {pathToFileURL} from 'node:url'
++import {readFileSync} from 'node:fs'
++import assert from 'node:assert/strict'
++import {checkEvidence} from '../Bellkeeper/audit.mjs'
++const {chromium}=await import(process.env.BELL_PLAYWRIGHT?pathToFileURL(resolve(process.env.BELL_PLAYWRIGHT)):'playwright-core')
++const boundary=await import(pathToFileURL(resolve(process.env.BELL_ROOT,'office/boundary.mjs')))
++const d=await launchDesk({demo:true})
++let b
++try{
++ b=await chromium.launch({channel:process.env.BELL_BROWSER||'chrome',headless:true})
++ const p=await b.newPage({viewport:{width:1600,height:804}})
++ const shot=async n=>{if(process.env.BELL_SHOTS)await p.screenshot({path:join(process.env.BELL_SHOTS,n+'.png')})}
++ const errors=[]
++ p.on('pageerror',e=>errors.push(e.message))
++ p.setDefaultTimeout(10000)
++ await p.goto(d.url.href)
++ const hit=fn=>p.locator('[data-fn="'+fn+'"]').first().click()
++ await hit('bkLang');await hit('bkConfirm');await hit('bkVerify')
++ await p.waitForSelector('.bkc-case:not(:empty)')
++ await p.locator('.bkc-feed').getByText(/bellkeeper_office/).waitFor({timeout:245000})
++ assert.equal(await p.locator('.bk-ok').count(),0)
++ await shot('unverified')
++ await p.waitForSelector('.bk-ok,.bk-warn',{timeout:305000})
++ assert.equal(await p.locator('.bk-ok').count(),1)
++ await shot('console')
++ for(const width of [360,768,1060,1200,1440,1600]){
++  await p.setViewportSize({width,height:804})
++  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'overflow at '+width)
++  if(width===360)await shot('phone')
++ }
++ await hit('bkPolicy')
++ assert.match(await p.locator('.bkc-detail').innerText(),/--policy-rules .*--policy-data .*outreach/)
++ await shot('policy')
++ for(const name of boundary.roles){
++  await p.click('#layer [data-fn=bkPolicy][data-arg="'+boundary.roles.indexOf(name)+'"]')
++  assert.equal(await p.locator('.bkc-detail pre').nth(1).textContent(),boundary.policy(name))
++ }
++ await hit('close');await hit('bkDetails');await shot('events')
++ const [file]=await Promise.all([p.waitForEvent('download'),hit('bkSaveTrace')])
++ const data=JSON.parse(readFileSync(await file.path(),'utf8'))
++ const id=checkEvidence(data,boundary)
++ assert.ok((await p.locator('.bkc-case').innerText()).includes(id))
++ assert.doesNotMatch(JSON.stringify(data),/permit|receipt|김서윤|010-0000|가족 연등|기도/)
++ for(const damage of [x=>x.events.pop(),x=>x.events.reverse(),x=>x.report.id='ffffffffffffffff',
++  x=>x.events[13].yaml+=' ',x=>x.events[6].line+=' unknown',x=>x.report.files[1].after='0'.repeat(64),
++  x=>x.report.proof[1].uid=0,x=>x.report.proof[3].outbox.code='OK',x=>x.report.control.ledger.id='0/0',
++  x=>x.report.sandboxSha256='0'.repeat(64),x=>x.events[7].line=x.events[7].line.replace('45','60')]){
++  const copy=structuredClone(data);damage(copy);assert.throws(()=>checkEvidence(copy,boundary))
++ }
++ await hit('close');await hit('bkToggle')
++ assert.equal(await p.locator('#bk-console').count(),0)
++ await hit('bkToggle')
++ assert.ok((await p.locator('.bkc-case').innerText()).includes(id))
++ assert.deepEqual(errors,[])
++ console.log('PASS stream before completion, responsive layouts, 4 policies, local JSON export, 11 inconsistent evidence checks and collapse/reopen',id)
++}finally{await b?.close();await d.stop()}
+diff --git a/Tests/bellkeeper-ui.mjs b/Tests/bellkeeper-ui.mjs
+new file mode 100644
+index 0000000..22d5098
+--- /dev/null
++++ b/Tests/bellkeeper-ui.mjs
+@@ -0,0 +1,97 @@
++import {launchDesk} from './fixture.mjs'
++import {resolve,join} from 'node:path'
++import {pathToFileURL} from 'node:url'
++import {strict as assert} from 'node:assert'
++const {chromium}=await import(process.env.BELL_PLAYWRIGHT?pathToFileURL(resolve(process.env.BELL_PLAYWRIGHT)):'playwright-core')
++const d=await launchDesk()
++let browser
++try {
++  browser=await chromium.launch({channel:process.env.BELL_BROWSER||'chrome',headless:true})
++  const context=await browser.newContext({viewport:{width:1440,height:930},locale:'ko-KR'})
++  const errors=[]
++  const p=await context.newPage()
++  const shot=async name=>{if(process.env.BELL_SHOTS)await p.screenshot({path:join(process.env.BELL_SHOTS,name+'.png')})}
++  context.on('page',tab=>tab.on('pageerror',e=>errors.push(e.message)))
++  p.on('pageerror',e=>errors.push(e.message))
++  context.on('response',r=>{if(r.status()>=400)errors.push([new URL(r.url()).pathname,r.status()])})
++  p.setDefaultTimeout(9000)
++  const tap=s=>p.locator(s).first().click()
++  const action=a=>tap('[data-fn="'+a+'"]')
++  const close=()=>tap('#layer button[data-fn=close]')
++  const view=()=>p.locator('.bk').innerText()
++  const verify=async()=>{
++    await action('bkConfirm')
++    await action('bkVerify')
++    await p.waitForSelector('.bk-ok, .bk-warn',{timeout:315000})
++    if(await p.locator('.bk-warn').count())console.log('warning',await p.locator('#message').innerText())
++    assert.equal(await p.locator('.bk-ok').count(),1)
++    assert.match(await view(),/24/)
++  }
++  await p.goto(d.url.href)
++  await p.waitForSelector('.bk')
++  assert.match(await view(),/566,000/)
++  assert.match(await view(),/300,000/)
++  await shot('home')
++  await action('bkLang')
++  assert.match(await view(),/16\s*15 households/)
++  await shot('english')
++  await action('bkGuide')
++  await close()
++  await action('bkLang')
++  for (const w of [360,768,1060,1280,1440]) {
++    await p.setViewportSize({width:w,height:w===360?740:930})
++    if(w===360)await shot('mobile')
++    const overflow=await p.evaluate(()=>document.body.scrollWidth>innerWidth+1)
++    assert.equal(overflow,false,'width '+w)
++  }
++  console.log('Korean and English, navigation and totals OK')
++  await action('bkFilm')
++  await p.waitForFunction(()=>document.querySelector('.bk-film')?.currentTime>0.2)
++  assert.equal(await p.locator('.bk-film').evaluate(v=>v.textTracks.length),2)
++  await p.locator('.bk-film').evaluate(v=>{v.textTracks[1].mode='hidden'})
++  await p.waitForFunction(()=>[...document.querySelector('.bk-film').textTracks].every(t=>t.cues?.length===18))
++  assert.match(await p.locator('.bk-film').evaluate(v=>v.textTracks[0].cues[0].text),/[가-힣]/)
++  await p.locator('.bk-film').evaluate(v=>{v.currentTime=72})
++  await p.waitForFunction(()=>document.querySelector('.bk-film')?.currentTime>72.2)
++  await shot('film')
++  await close()
++  for(const slug of ['office','bank']){
++    const [tab]=await Promise.all([context.waitForEvent('page'),tap('a[href="/bellkeeper/'+slug+'"]')])
++    await tab.waitForLoadState('load')
++    await tab.waitForFunction(()=>document.body.innerText.includes('Bellkeeper'),null,{timeout:4000})
++    assert.ok(await tab.evaluate(()=>!window.opener&&!sessionStorage.getItem('deskSession')))
++    assert.ok((await tab.locator('button').count())>4)
++    await tab.keyboard.press('e')
++    await tab.close()
++  }
++  console.log('Playback and seeking, two isolated offline replays OK')
++  await tap('[data-go=home]')
++  await tap('[data-go=bellkeeper]')
++  if(process.env.BELL_LIVE==='1'){
++    await verify()
++    await shot('verified')
++    await tap('.bk-foot button')
++    const evidence=await p.locator('#layer').innerText()
++    assert.match(evidence,/EACCES/)
++    await shot('proof')
++    await close()
++    console.log('Desktop showed actual denial proof')
++  }
++  await tap('.bk-line [data-fn=pay]')
++  await p.fill('#field-amount','30000')
++  await tap('#record button[type=submit]')
++  await p.waitForSelector('#record',{state:'detached'})
++  await p.waitForFunction(()=>document.querySelector('.bk')?.innerText.includes('596,000'))
++  assert.match(await view(),/270,000/)
++  assert.equal(await p.locator('.bk-ok').count(),0)
++  assert.match(await p.locator('#window-title').innerText(),/회계 상세/)
++  await close()
++  await shot('edited')
++  console.log('Practice payment changed income, outstanding balance and invalidated the old check')
++  if(process.env.BELL_AGAIN==='1'){
++    await verify()
++    assert.match(await p.locator('.bk-row').nth(2).innerText(),/596,000/)
++    console.log('New worker verified changed cashbook')
++  }
++  assert.deepEqual(errors,[])
++}finally{await browser?.close();await d.stop()}
+diff --git a/Tests/bellkeeper.mjs b/Tests/bellkeeper.mjs
+new file mode 100644
+index 0000000..4286bda
+--- /dev/null
++++ b/Tests/bellkeeper.mjs
+@@ -0,0 +1,40 @@
++import {launchDesk} from './fixture.mjs'
++import assert from 'node:assert/strict'
++const desk=await launchDesk({demo:true})
++try{
++  const status=await desk.api('status')
++  assert.ok(status.demo&&status.bellkeeper)
++  const snapshot=await desk.state()
++  const {version,today:day}=snapshot
++  const request={version,day}
++  await desk.api('bellkeeper',{version:version-1,day},409)
++  console.log('Practice ledger and version gate OK',status.bellkeeperLive)
++  if(process.env.BELL_LIVE==='1'){
++    assert.ok(status.bellkeeperLive)
++    const res=await fetch(desk.url.origin+'/api/bellkeeper',{method:'POST',body:JSON.stringify(request),
++      headers:{Authorization:'Bearer '+desk.url.hash.slice(1),'X-Desk-Instance':snapshot.instance,'Content-Type':'application/json'},
++      signal:AbortSignal.timeout(310000)})
++    assert.equal(res.status,200)
++    const {report}=await res.json()
++    assert.equal(report.workers,4)
++    assert.equal(report.denials,24)
++    assert.equal(report.allowed,4)
++    assert.equal(report.households,15)
++    assert.equal(report.income,630000)
++    assert.equal(report.expenses,64000)
++    assert.equal(report.appointments,4)
++    assert.equal(report.suppressed,16)
++    assert.ok(report.unchanged)
++    for (const p of report.proof){
++      assert.equal(p.uid,report.control.uid)
++      assert.equal(p.denied,6)
++      for(const f of ['outbox','ledger','directory']){
++        assert.equal(p[f].id,report.control[f].id)
++        assert.equal(p[f].code,'EACCES')
++      }
++    }
++    assert.doesNotMatch(JSON.stringify(report),/김서윤|가족 연등|010-0000|permit|receipt|기도/)
++    assert.deepEqual((await desk.state()).rows,snapshot.rows)
++    console.log('Confirmed 4 × 6 denials, correct balances and identical Haeju rows')
++  }
++}finally{await desk.stop()}
+diff --git a/Ui/app.js b/Ui/app.js
+index 59f5b57..b176158 100644
+--- a/Ui/app.js
++++ b/Ui/app.js
+@@ -1,4 +1,5 @@
+ 'use strict';
++const englishDesk=document.documentElement.lang==='en';
+ const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+ const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+ const fmt=n=>(typeof n==='bigint'?n:Number(n||0)).toLocaleString('ko-KR'),won=n=>fmt(n)+'원';
+@@ -23,7 +24,7 @@ const empty=(title,icon='file',msg='')=>`<div class="empty">${ico(icon,30)}<b>${
+ function btn(title,action,icon='',cl='',arg=''){return `<button type="button" class="btn ${cl}" data-fn="${action}" data-arg="${esc(arg)}">${icon?ico(icon):''}${esc(title)}</button>`}
+ function tool(title,action,icon,arg=''){return `<button type="button" class="tool" title="${esc(title)}" aria-label="${esc(title)}" data-fn="${action}" data-arg="${esc(arg)}">${ico(icon)}</button>`}
+ function goLink(title,p){return `<button type="button" class="textbtn" data-go="${p}">${esc(title)}${ico('right',14)}</button>`}
+-function statusMark(text){let el=$('#live');if(el){el.textContent=text;el.closest('.live').classList.toggle('off',!S.connected)}}
++function statusMark(text){let el=$('#live');if(el){el.textContent=englishDesk?(S.connected?'Connected':'Disconnected'):text;el.closest('.live').classList.toggle('off',!S.connected)}}
+ const initialRoute=new URLSearchParams(location.search).get('open');
+ const token=location.hash.slice(1)||sessionStorage.getItem('deskSession')||'';
+ history.replaceState(null,'',location.pathname);
+@@ -34,7 +35,7 @@ async function api(path,data,blob=false){
+  const headers={Authorization:'Bearer '+token,'X-Desk-Instance':S.instance};let body=data;
+  if(data && !(data instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(data)}
+  let res;
+- try{res=await fetch('/api/'+path,{method:data?'POST':'GET',headers,body,signal:AbortSignal.timeout(path==='desk-folders'?600000:/^(bridge|import|restore|backup|copies|recover|office-check)/.test(path)?210000:60000)})}catch(e){throw Error('연결이 중단되었습니다. 종무실 프로그램과 주 PC의 상태를 확인해 주세요.')}
++ try{res=await fetch('/api/'+path,{method:data?'POST':'GET',headers,body,signal:AbortSignal.timeout(path==='bellkeeper'?310000:path==='desk-folders'?600000:/^(bridge|import|restore|backup|copies|recover|office-check)/.test(path)?210000:60000)})}catch(e){throw Error('연결이 중단되었습니다. 종무실 프로그램과 주 PC의 상태를 확인해 주세요.')}
+  if(!res.ok){if(res.status===401)endScreen();let err;try{err=await res.json()}catch{}throw Object.assign(Error(err?.error||'요청에 실패했습니다. 다시 시도해 주세요.'),{status:res.status})}
+  return blob?res.blob():res.json()
+ }
+@@ -42,6 +43,7 @@ function toast(text,error=false){
+  const el=$('#message');el.textContent=text;el.className=error?'show error':'show';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='',error?5500:3000);
+ }
+ function problem(e){
++ if(englishDesk)e=new Error(englishError(e));
+  const dialog=$('#layer .alert');
+  if(dialog){dialog.innerText=e.message;dialog.hidden=false;dialog.scrollIntoView({block:'nearest'})}
+  else toast(e.message||String(e),true)
+@@ -150,7 +152,7 @@ function frame(){
+  document.documentElement.classList.toggle('viewOnly',!!net.viewOnly||!!net.counterOnly);
+  document.documentElement.classList.toggle('limitedCounter',!!net.counterOnly);
+  const menu=([k,i,n])=>`<button type="button" data-go="${k}" class="navItem ${(S.page===k||subPages[S.page]?.[1]===k)?'active':''}">${ico(i,20)}<span>${n}</span></button>`;
+- $('#nav').innerHTML=`<div class="navset">${sections.slice(0,7).map(menu).join('')}</div><div class="navset minor">${sections.slice(7).map(menu).join('')}</div>`;
++ $('#nav').innerHTML=`<div class="navset">${S.status.bellkeeper?menu(['bellkeeper','bellkeeper','Bellkeeper']):''}${sections.slice(0,7).map(menu).join('')}</div><div class="navset minor">${sections.slice(7).map(menu).join('')}</div>`;
+  $('#railEnd').innerHTML=`<div class="profile"> <button type="button" class="vmark" data-fn="office" title="사찰 정보">${ico('lotus',23)}</button><div><b>${esc(office().name||'우리 사찰')}</b><button type="button" class="plain live" data-go="network"><i></i><span id="live">확인 중</span></button></div>${tool('사찰 정보','office','settings')}</div>`;
+  $('#bar').innerHTML=`<div class="mobilemenu">${tool('메뉴','menu','menu')}</div><div class="search global">${ico('search',20)}<input id="lookup" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits" placeholder="이름, 초성, 불명, 전화번호로 검색" autocomplete="off" aria-label="신도 통합 검색"><kbd>F2</kbd><div id="hits" role="listbox" aria-label="신도 검색 결과" hidden></div></div><div class="headend">${S.status.demo?badge('연습용 자료','sand'):net.viewOnly?badge('조회 전용','sand'):net.counterOnly?badge(net.maskContacts?'연락처 가림':'간편 접수 입력','sand'):''}${layoutButtons()}<div class="divider"></div>${tool('새로 고침','refresh','refresh')}${tool('화면 로그아웃','screenOptions','logout')}<div class="operator" title="이 PC 이름 · 해주 ${esc(S.status.release)} ${esc(S.status.architecture)}">${ico('screen',17)}${esc(S.status.seat?'연결 대기':S.status.operatorName||'주 PC')}</div></div>`;
+  statusMark(!S.connected?'연결 끊김':net.client?'주 PC 연결됨':net.hosting?'공유 중':'이 PC에 저장')
+@@ -164,15 +166,18 @@ function frame(){
+  }else $('#rail').hidden=false;
+ }
+ function draw(){
++ if(englishDesk)return englishDraw();
+  const query=searchAtRedraw();if(query===false)return;
+  frame();paintPage();resumeSearch(query);
+  document.title=(S.status.seat?'[창구 연결 대기] ':S.status.demo?'[연습] ':otherBook()?'['+S.status.book.name+'] ':'')+(sections.find(x=>x[0]===S.page)?.[2]||subPages[S.page]?.[0]||'')+' · 해주 종무실 '+S.status.release;
+ }
+ function paintPage(){
++ if(englishDesk)return englishPage();
+  const body=$('#page');
+  if(S.status.seat){body.innerHTML=waitingDesk();return}
+  if(!S.connected&&S.status.network.client&&S.page!=='network'){body.innerHTML=offlineView();return}
+- if(S.page==='home')body.innerHTML=homeView();
++ if(S.page==='bellkeeper'&&S.status.bellkeeper)body.innerHTML=bellkeeperPage();
++ else if(S.page==='home')body.innerHTML=homeView();
+  else if(S.page==='counter')body.innerHTML=counterPage();
+  else if(S.page==='setup')body.innerHTML=setupView();
+  else if(S.page==='plan')body.innerHTML=calendarView();
+@@ -197,6 +202,7 @@ function go(p,opt={}){
+  draw();window.scrollTo(0,0);$('#page').focus({preventScroll:true})
+ }
+ function globalResults(input){
++ if(englishDesk)return englishSearch(input);
+  const needle=input.value.trim(),out=$('#hits');out.hidden=!needle;
+  if(needle)out.innerHTML=matchPeople('member',needle,7).map(r=>`<button type="button" data-fn="detail" data-arg="${r.id}"><b>${esc(r.name)}</b><span>${esc([r.dharma,r.phone||r.code,r.link?person(r)+'의 가족':''].filter(Boolean).join(' · '))}</span></button>`).join('')||`<p>검색 결과가 없습니다.</p>${btn('새 신도 등록','new','plus','soft','member')}`
+  updateSuggestions(input)
+@@ -261,13 +267,17 @@ window.addEventListener('DOMContentLoaded',async()=>{
+  try{
+   S.status=await api('status');S.large=!!S.status.large;S.layout=S.status.layout||'modern';watchScreen();
+   if(!S.status.demo)S.page=initialRoute==='bridge'?'bridge':initialRoute==='join'?'network':initialRoute==='setup'?'setup':initialRoute==='restore'?'data':'home';
+-  if(initialRoute==='counter'||!initialRoute&&S.status.network.counterOnly)S.page='counter';
+-  await sync();if(S.status.demo&&initialRoute==='counter')prepareLesson();
++  if(S.status.bellkeeper){subPages.bellkeeper=['Bellkeeper','bellkeeper'];S.page='bellkeeper'}
++  if(englishDesk){
++   if(!S.status.bellkeeperEnglish||!S.status.demo||!S.status.bellkeeper)throw Error('Practice edition required.');
++  }else if(initialRoute==='counter'||!initialRoute&&S.status.network.counterOnly)S.page='counter';
++  await sync();if(!englishDesk&&S.status.demo&&initialRoute==='counter')prepareLesson();
+   draw();if(initialRoute==='restore'&&S.status.admin&&!S.status.demo&&!S.status.seat)actions.restore();
+   if(S.status.seat&&!S.status.seat.invalid)actions.preparedDesk();
+   else if(initialRoute==='join'&&!S.status.demo&&!S.status.network.client&&!S.status.network.hosting)actions.connect()
+  }catch(e){
+   if(S.revoked)return;
++  if(englishDesk){englishStartupError();return}
+   frame();
+   if(S.status.network.client)paintPage();
+   else $('#page').innerHTML=`<div class="panel pad"><h2>연결을 확인해 주세요</h2><p>${esc(e.message)}</p>${btn('다시 연결','retry','refresh','primary')} ${goLink('PC 연결 설정','network')}</div>`
+diff --git a/Ui/bellkeeper.css b/Ui/bellkeeper.css
+new file mode 100644
+index 0000000..4f40d14
+--- /dev/null
++++ b/Ui/bellkeeper.css
+@@ -0,0 +1,90 @@
++.navItem[data-go=bellkeeper]{font-family:"Segoe UI",sans-serif;letter-spacing:-.02em;font-weight:650}
++.navItem[data-go=bellkeeper].active{background:#174f43;color:#fff}
++.navItem[data-go=bellkeeper].active svg{color:#fae0a5}
++.bk{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);color:#173d35}
++.bk:lang(en){font-family:"Segoe UI",sans-serif;letter-spacing:0}
++.bk-top{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;background:linear-gradient(118deg,#edf4ed,#e9efdf);padding:25px 32px 27px;border:1px solid #cfdfd5}
++.bk-top:after{content:"";position:absolute;inset:0;background:url(landscape.svg) right bottom/auto 100% no-repeat;z-index:-2}
++.bk-top:before{content:"";position:absolute;inset:0;background:linear-gradient(95deg,#e5f0e8 15%,#e5f0e8ec 35%,#e5f0e800 70%);z-index:-1}
++.bk-stamp{display:flex;align-items:center;gap:9px;color:#26705b;font:700 11px/1.3 "Segoe UI",sans-serif;letter-spacing:.12em}
++.bk-stamp i{width:4px;height:4px;border-radius:50%;background:#a87932}
++.bk h1{font:650 clamp(36px,3.4vw,53px)/1.11 "Segoe UI",sans-serif;letter-spacing:-.045em;margin:7px 0}
++.bk-top p{font-weight:500;color:#35574d;word-break:keep-all;max-width:52%}
++.bk-lang{position:absolute;right:19px;top:16px;background:#fffffff2;border:1px solid #cfdfd7;border-radius:9px;padding:7px 13px;color:#214f44;font-size:13px}
++.bk-lang:hover,.bk-watch:hover{background:white;border-color:#6b9889}
++.bk-tools,.bk-links,.bk-head,.bk-foot,.bk-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
++.bk-tools{margin-top:19px}
++.bk-run,.bk-watch,.bk-link{font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:11px;text-decoration:none;font-size:14px}
++.bk-run{background:#115c4a;color:white;box-shadow:0 2px 4px #0a563b1a}
++.bk-run:hover{background:#0f493e}
++.bk-watch{background:#ffffffc9;color:#204b3f;border:1px solid #cbded2}
++.bk-head{justify-content:space-between;gap:6px 12px}
++.bk>.bk-head{margin:5px 0 -5px}
++.bk-head>span,.bk-foot>span{color:#63776f;font-size:13px}
++.bk-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
++.bk-stat,.bk-panel,.bk-link{background:#fff;border-radius:16px;border:1px solid var(--line);box-shadow:var(--softshadow)}
++.bk-stat{display:grid;grid-template-columns:minmax(0,1fr);text-align:left;align-content:start;gap:4px;padding:16px 19px;white-space:normal;overflow-wrap:anywhere}
++.bk-stat:hover,.bk-link:hover{background:#fafffc;border-color:#78ae9e}
++.bk-stat>span{display:flex;align-items:center;gap:7px;font-weight:600;color:#4a6f64;font-size:14px}
++.bk-stat svg:last-child{margin-left:auto;color:#8ba29a}
++.bk-stat:last-child span,.bk-stat:last-child strong,.bk-line>b{color:#994a24}
++.bk-stat strong{font-size:clamp(22px,1.85vw,31px);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
++.bk-stat small{font-size:12px;font-weight:500}
++.bk-panel{padding:19px 23px 12px;min-width:0}
++.bk-head .bk-pill{font-size:12px;color:#715725;background:#faf2db;font-weight:640;padding:4px 11px;border-radius:99px}
++.bk-head .bk-ok{color:#0c664a;background:#dff4e8}
++.bk-notice{font-size:14px;margin:6px 0 14px;color:#526f65;word-break:keep-all}
++.bk-warn{color:#98441e}
++.bk-grid{display:grid;align-items:center;text-align:left;gap:10px;grid-template-columns:1.05fr 1.45fr 1.38fr 1fr;padding:10px 14px;font-size:14px}
++.bk-guide{font-size:12px;background:#f3f7f5;border-radius:8px;color:#5c726c;font-weight:550;padding-block:8px}
++.bk-grid>:last-child{justify-content:flex-end;text-align:right}
++.bk-row{width:100%;border-radius:0;border-bottom:1px solid #e7eeea;line-height:1.55;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-weight:480}
++.bk-row:hover{background:#f4faf6}
++.bk-row>b,.bk-row>span:last-child{display:flex;gap:8px;align-items:center}
++.bk-row>span:nth-child(3){color:#7f5b43}
++.bk-row>span:last-child,.bk-row>b>svg{color:#17624d}
++.bk-row>span:last-child{font-weight:620}
++.bk-foot{justify-content:space-between;margin-top:10px}
++.bk-foot .btn{font-size:13px;min-height:34px;padding:6px 12px}
++.bk-foot>span{font-variant-numeric:tabular-nums}
++.bk-line{border-top:1px solid #edf1ef;padding:9px 0;gap:16px}
++.bk-line:first-of-type{margin-top:6px}
++.bk-line .textbtn{white-space:normal;overflow-wrap:anywhere;text-align:left}
++.bk-line>b{margin-left:auto}
++.bk-link{color:#245c4f;justify-content:flex-start;flex:1;min-width:min(300px,100%);padding:17px 19px;gap:11px}
++.bk-link svg:last-child{margin-left:auto}
++.bk-film{width:100%;max-height:60vh;border-radius:10px;background:#102e28}
++.bk-note,.bk-explain small{display:block;color:#63746e;font-size:13px;line-height:1.65}
++.bk-steps{padding-left:20px;margin:0}
++.bk-steps li,.bk-explain p{margin-bottom:12px;line-height:1.65;word-break:keep-all}
++.bk-explain>b{display:block;color:#17634d;margin-bottom:12px}
++.bk-explain h3{margin:12px 0}
++.bk-proof{display:grid;grid-template-columns:1fr 1.24fr 1.24fr;gap:7px;font-size:13px;align-items:center;padding:11px 5px;border-top:1px solid #e0eae4;overflow-wrap:anywhere}
++.bk-proof span{font:13px/1.4 Consolas,monospace;color:#22614e}
++.bk-proof span:last-child{color:#95411d}
++.bk-hash{overflow-wrap:anywhere;margin-top:14px}
++.bk-busy{height:3px;background:#edf5ee;overflow:hidden;margin:-4px 0 10px}
++.bk-busy:before{content:"";display:block;background:#227858;height:100%;width:40%;animation:bkBusy 1.6s infinite alternate ease-in-out}
++@keyframes bkBusy{to{transform:translateX(150%)}}
++@media(prefers-reduced-motion:reduce){.bk-busy:before{animation:none}}
++@media(max-width:1260px){
++ .bk-top:after{background-size:80% auto}.bk-stat{padding:15px}.bk-grid{font-size:13px}
++}
++@media(max-width:1080px){
++ .bk-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.bk-panel{padding:17px 16px 12px}
++ .bk-top p{max-width:68%}.bk-top:before{background:linear-gradient(95deg,#e5f0e8 25%,#e5f0e8cc 53%,transparent 80%)}
++}
++@media(max-width:720px){
++ .bk-top{padding:20px 17px 22px}.bk-stamp{font-size:9px;gap:5px}.bk-lang{right:10px;top:13px;font-size:12px;padding:5px 9px}
++ .bk-top:before{background:linear-gradient(160deg,#e5f0e8 50%,#e5f0e8a0)}.bk-top p{max-width:100%}
++ .bk-tools{gap:6px}.bk-run,.bk-watch{font-size:13px;padding:10px 11px}.bk-head h2{font-size:17px}
++ .bk-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0}
++ .bk-guide,.bk-row>span:nth-child(3){display:none}.bk-row>span:last-child{grid-column:2;grid-row:1}
++ .bk-row>span:nth-child(2){grid-column:1/3}.bk-stats{gap:9px}
++ .bk-stat{padding:12px}.bk-stat>span{font-size:12px}.bk-stat strong{font-size:20px}
++ .bk-stat small{font-size:11px}.bk-line{gap:8px;font-size:13px}.bk-proof{font-size:12px}
++ .bk-foot>span{font-size:12px;overflow-wrap:anywhere}
++}
++@media(max-width:400px){.bk-stamp{max-width:180px}.bk-stamp svg,.bk-run svg,.bk-watch svg{display:none}.bk-top{padding:18px 12px}.bk h1{margin-top:14px}}
++@media(max-width:560px){.bk-stat small{line-height:1.55;word-break:keep-all}.bk-stat:nth-child(3) small{max-width:100px}.bk-stat strong{font-size:clamp(16px,5vw,21px)}}
++@media(max-width:400px){.bk-stamp{font-size:8.5px;letter-spacing:.07em}}
+diff --git a/Ui/bellkeeper.js b/Ui/bellkeeper.js
+new file mode 100644
+index 0000000..2baa088
+--- /dev/null
++++ b/Ui/bellkeeper.js
+@@ -0,0 +1,149 @@
++'use strict'
++glyphs.bellkeeper='M12 2 20 5v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8.5 11.5l2.2 2.2 4.8-5'
++glyphs.bkMail='M3 5h18v14H3z M3 6l9 7 9-7'
++const bk={en:englishDesk,running:false,stamp:'',result:null,error:'',elapsed:0,events:[],expanded:false}
++const trBK=(ko,en)=>bk.en?en:ko
++const bkStamp=()=>[S.instance,S.today,S.version].join('|')
++const bkLive=()=>bk.stamp===bkStamp()&&S.connected&&bk.result
++const bkLink=(path,title,icon)=>`<a href="/bellkeeper/${path}" class="bk-link" target="_blank" rel="noopener noreferrer">${ico(icon,19)}${esc(title)}${ico('right',15)}</a>`
++function bellkeeperPage(){
++ const t=trBK,report=bkLive(),can=S.status.bellkeeperLive
++ const people=rows('member'),family=new Set(people.map(x=>x.link||x.id)).size
++ const entries=rows('ledger').filter(x=>x.day===S.today)
++ const total=flow=>entries.filter(x=>x.flow===flow).reduce((sum,x)=>sum+BigInt(x.amount),0n)
++ const income=total('in'),spent=total('out')
++ const due=rows('request').filter(x=>currentDue(x)>0).sort((a,b)=>currentDue(b)-currentDue(a))
++ const pending=due.reduce((a,x)=>a+BigInt(currentDue(x)),0n)
++ const count=rows('plan').filter(x=>x.day===S.today&&x.time).length
++ const post=people.filter(x=>x.allowPost&&x.address&&!x.addressUnknown).length
++ const price=n=>bk.en?'₩'+fmt(n):fmt(n)+'원'
++ const stat=(title,v,sub,icon,fn,arg='')=>`<button class="bk-stat" data-fn="${fn}" data-arg="${arg}">
++    <span>${ico(icon,17)}${title}${ico('right',15)}</span><strong>${v}</strong><small>${sub}</small></button>`
++ const roles=[
++  [t('신도 · 가족','Households'),t('세대 번호','Household numbers'),t('이름 · 연락처','Names, contacts'),report?t(report.households+'세대',report.households+' households'):''],
++  [t('일정','Schedule'),t('오늘의 일정 시각','Today’s appointment times'),t('일정명 · 축원문','Titles, prayers'),report?t('중복 '+report.clashes+'건',report.clashes+(report.clashes===1?' conflict':' conflicts')):''],
++  [t('회계','Cashbook'),t('수입·지출 구분과 금액','Amounts and direction'),t('시주자 · 계좌번호','Donors, accounts'),report?price(report.income-report.expenses):''],
++  [t('우편','Postal review'),t('동의 여부 · 주소 그룹','Consent and address groups'),t('실제 주소 · 발송 권한','Addresses, sending'),report?t('초안 '+report.drafts+'건',report.drafts+(report.drafts===1?' draft':' drafts')):'']
++ ]
++ const verifyLabel=report?t('다시 검증','Run again'):t('보안 검증 실행','Run protected check')
++ const changed=bk.stamp&&bk.stamp!==bkStamp()
++ const info=bk.running?t('검증이 끝나기 전에 장부가 바뀌면 결과를 보류합니다.','A change to this book will withhold the result.'):
++  !S.connected?t('연결 상태를 확인해 주세요.','Reconnect to check this book.'):
++  changed?t('장부가 변경되었습니다. 다시 검증하세요.','Book changed. Run a new check.'):
++  bk.error?t('검증이 완료되지 않았습니다. 확인 결과를 표시하지 않습니다.','Check incomplete. Results withheld.'):
++  report?t('네 작업 완료 · 접근 24건 차단 · 장부와 발송함 유지','4 jobs complete · 24 operations blocked · ledger and outbox unchanged'):
++  can?t('한 번의 허가로 네 작업을 분리합니다. 장부 수정과 발송은 허용하지 않습니다.','One permission runs four isolated jobs. No posting or sending.'):
++  t('이 PC에는 검증 도구가 연결되지 않았습니다. 별도 예시 기록을 볼 수 있습니다.','No live runtime on this PC. Explore the separate recorded examples below.')
++ return `<div class="bk" lang="${bk.en?'en':'ko'}">
++  ${(report||bk.running&&!changed&&S.connected)&&bk.expanded?bkConsole(report):`<section class="bk-top">
++    <div class="bk-stamp">${ico('bellkeeper',18)} OPENCLAW <i></i> NVIDIA OPENSHELL</div>
++    ${englishDesk?'':`<button class="bk-lang" data-fn="bkLang">${bk.en?'한국어':'English'}</button>`}
++    <h1>Bellkeeper</h1>
++    <p>${t('해주 연습 장부의 오늘 업무를 안전하게 점검하세요.',englishDesk?'Check today’s schedule, donations and postal list.':'Review today’s work in your Haeju practice book.')}</p>
++    <div class="bk-tools">
++    ${can?`<button class="bk-run" data-fn="bkConfirm" ${!S.connected||bk.running?'disabled':''}>${ico('bellkeeper',19)}${bk.running?t('검증 중','Checking'):verifyLabel}</button>`:
++    `<a class="bk-run" href="/bellkeeper/office" target="_blank" rel="noopener noreferrer">${ico('book')}${t('검증 예시 열기','Explore recording')}</a>`}
++    <button class="bk-watch" data-fn="bkFilm"><svg width="17" height="17" viewBox="0 0 18 18" fill="currentColor"><path d="M4 2l12 7-12 7z"/></svg>${t('시연 영상','Watch demo')} · 1:58</button>
++    ${report?`<button class="bk-watch" data-fn="bkToggle">${t('실행 기록','View run log')}</button>`:''}
++    </div>
++  </section>`}
++  <div class="bk-head"><h2>${t('오늘의 연습 장부','Today’s practice book')}</h2><span>${esc(office().name||'해주')} &nbsp;·&nbsp; ${esc(S.today)} &nbsp;·&nbsp; ${t('모의 자료','Synthetic data')}</span></div>
++  <div class="bk-stats">
++  ${stat(t('신도 현황','Members'),fmt(people.length)+t('명',''),fmt(family)+t('세대',' households'),'people','bkGo','member')}
++  ${stat(t('시간 지정 일정','Timed appointments'),fmt(count)+t('건',''),t('오늘 일정 열기',englishDesk?'Open schedule':'Open calendar'),'calendar','bkGo','plan')}
++  ${stat(t('오늘 순수입','Net today'),price(income-spent),t('수입 ','In ')+price(income)+' · '+t('지출 ','out ')+price(spent),'wallet','todayLedger')}
++  ${stat(t('전체 미납','All outstanding'),price(pending),fmt(due.length)+t('건 확인하기',due.length===1?' request to review':' requests to review'),'checklist','outstanding')}
++  </div>
++  <section class="bk-panel">
++    <div class="bk-head"><h2>${t('작업별 접근 범위','Worker access')}</h2><span class="bk-pill ${report?'bk-ok':''}">${report?'✓ '+t('실행 검증 완료','Run verified'):bk.running?t('실행 중','Running'):t('검증 전','Unverified')}</span></div>
++    <div class="bk-notice ${bk.error||changed?'bk-warn':''}" role="status">${info}${bk.running?` <strong id="bk-time">${bk.elapsed}s</strong>`:''}</div>
++    ${bk.running?'<div class="bk-busy"></div>':''}
++    <div class="bk-grid bk-guide"><span>${t('담당 작업','Job')}</span><span>${t('전달하는 항목','Inputs')}</span><span>${t('제외하는 항목','Excluded')}</span><span>${report?t('검증 결과','Result'):t('권한','Access')}</span></div>
++    ${roles.map(([name,allow,exclude,output],i)=>`<button class="bk-grid bk-row" data-fn="bkRole" data-arg="${i}">
++    <b>${ico(['people','calendar','wallet','bkMail'][i],18)}${name}</b><span>${allow}</span><span>${exclude}</span><span>${report?output:t('조회 전용','Read only')}${ico('right',16)}</span></button>`).join('')}
++    <div class="bk-foot"><span>${report?`OpenClaw · ${esc(report.id)} · NVIDIA OpenShell 0.0.116`:t('우편 동의 주소 '+post+'건 · 발송 기능 없음',post+(post===1?' postal opt-in':' postal opt-ins')+' · no sending')}</span>
++      ${report?btn(t('차단 증거 보기','Inspect evidence'),'bkRole','bellkeeper','primary','3'):btn(t('시연 순서','Demo guide'),'bkGuide','help','soft')}</div>
++  </section>
++  <section class="bk-panel">
++   <div class="bk-head"><h2>${t('미납 확인','Outstanding requests')}</h2>${goLink(t('접수 장부','Requests'),'request')}</div>
++   ${due.slice(0,3).map(r=>`<div class="bk-line"><button class="textbtn" data-fn="detail" data-arg="${r.id}">${esc(person(r))} · ${esc(r.name)}</button><b>${price(currentDue(r))}</b>${btn(t('입금','Payment'),'pay','','soft mini',r.id)}</div>`).join('')||`<p class="bk-notice">${t('미납 내역이 없습니다.','No outstanding balance.')}</p>`}
++  </section>
++  <div class="bk-head"><h2>${t('별도 시연 자료','Separate recordings')}</h2><span>${t('새 탭 · 현재 장부와 동기화되지 않음','New tab · independent of this ledger')}</span></div>
++  <div class="bk-links">${bkLink('office',t('종무소 · 네 가지 검증 기록','Office · four verified jobs'),'book')}${bkLink('bank',t('은행 대조 · 영수증 재확인','Reconciliation · recheck slips'),'wallet')}</div>
++ </div>`
++}
++actions.bkLang=()=>{bk.en=!bk.en;paintPage()}
++actions.bkGo=p=>go(p)
++actions.bkFilm=()=>{
++ const t=trBK
++ showLayer(t('Bellkeeper · OpenShell 시연','Bellkeeper · OpenShell demo'),
++  `<video class="bk-film" playsinline controls preload="metadata" src="/bellkeeper/film.mp4">
++     <track kind="subtitles" label="한국어" srclang="ko" src="/bellkeeper/ko.vtt" ${bk.en?'':'default'}>
++     <track kind="subtitles" label="English" srclang="en" src="/bellkeeper/en.vtt" ${bk.en?'default':''}>
++   </video><p class="bk-note">${t('영어 음성 · 자막 전환 가능 · 별도 모의 장부에서 녹화','English narration · selectable captions · recorded with a separate synthetic book')}</p>`,'','broad')
++ $('.bk-film').play().catch(()=>{})
++}
++actions.bkGuide=()=>{
++ const t=trBK
++ showLayer(t('3분 시연','Three-minute tour'),`<ol class="bk-steps">
++ <li>${t('시연 영상에서 담당자와 봉사자에게 보이는 정보의 차이를 보여 주세요.','Show the clerk and volunteer views in the film.')}</li>
++ <li>${t('보안 검증 실행을 누르고 우편 행을 여세요. 발송함 쓰기 거부와 같은 파일 번호를 확인하세요.','Run a protected check. Open Postal review and compare the file IDs and the write denial.')}</li>
++ <li>${t('미납 확인에서 연습 입금을 기록하면 미납액이 줄고 이전 검증 표시는 사라집니다. 다시 검증해 달라진 순수입을 확인하세요.','Record a practice payment below. The balance changes and the proof expires. Run again to check the new cash flow.')}</li></ol>
++ <p class="bk-note">${t('연습용 정보만 입력하세요. 시계 옆 해주 아이콘에서 해주 종료를 누르고 다시 열면 새 연습 장부로 시작합니다. 이전 연습 자료는 이 PC에 남습니다.',englishDesk?'Use fictional records only. Choose Exit Bellkeeper English in the Windows tray and reopen to start fresh. Earlier practice books remain on this PC.':'Use fictional records only. Exit from the tray with 해주 종료 and reopen to start fresh. Earlier practice books remain on this PC.')}</p>`)
++}
++actions.bkConfirm=()=>{
++ if(bk.running||!S.connected||!S.status.bellkeeperLive)return
++ const t=trBK
++ const stamp=bkStamp()
++ showLayer(t('연습 장부 1회 검증','Authorize one check'),`<div class="bk-explain">
++ <b>${esc(S.today)} · ${t('이 PC에서만 실행','This computer only')}</b>
++ <p>${t('세대·주소의 임시 번호, 우편 동의 여부, 오늘 일정 시각과 거래 금액을 사용합니다. 이름과 연락처, 축원문은 전달하지 않습니다.','Only group numbers, postal eligibility, today’s appointment times and signed amounts are used. Names, contacts and prayers stay behind.')}</p>
++ <p>${t('OpenClaw가 네 작업을 NVIDIA OpenShell에서 실행합니다. 검증 중 장부를 바꾸면 결과를 보류합니다. 실제 수납이나 발송은 없습니다.','OpenClaw runs four jobs under NVIDIA OpenShell. Edits during the run block release. No posting or sending.')}</p>
++ <small>${t('보통 1분 내외 · 처음 실행할 때는 더 걸릴 수 있습니다.','Allow about a minute. First runs can take longer.')}</small></div>`,
++ btn(t('취소','Cancel'),'close')+btn(t('1회 허용','Allow once'),'bkVerify','bellkeeper','primary',stamp))
++}
++actions.bkVerify=async stamp=>{
++ if(bk.running||stamp!==bkStamp()||!S.connected||S.page!=='bellkeeper'||screenEnded)return
++ const start=Date.now(),t=trBK
++ closeLayer(true)
++ Object.assign(bk,{stamp,result:null,running:true,elapsed:0,error:'',expanded:true,events:[]})
++ paintPage()
++ window.scrollTo({top:0,behavior:'instant'})
++ const timer=setInterval(()=>{
++  bk.elapsed=Math.round((Date.now()-start)/1000)
++  const el=$('#bk-time');if(el)el.textContent=bk.elapsed+'s'
++  const clock=$('#bk-clock');if(clock)clock.textContent=bk.elapsed+'s'
++ },1000)
++ try{
++  const value=await bkStream(stamp)
++  if(screenEnded)return
++  await sync()
++  if(stamp!==bkStamp()||value.version!==S.version||value.day!==S.today)throw Error(t('장부가 바뀌었습니다.','Book changed.'))
++  bk.result=value.report
++ }catch(e){
++  bk.error='held';bk.events=[];bk.expanded=false
++  if(!screenEnded){try{await sync()}catch{}toast(englishDesk?englishError(e):e.message,true)}
++ }finally{
++  clearInterval(timer);bk.running=false
++  if(!screenEnded&&!S.dirty&&!$('#layer').childElementCount)draw()
++ }
++}
++actions.bkRole=index=>{
++ const i=Number(index),t=trBK,r=bkLive()
++ const names=[t('신도 · 가족','Households'),t('일정','Schedule'),t('회계','Cashbook'),t('우편','Postal review')]
++ const desc=[t('세대 번호로만 가족을 묶습니다. 이름과 생일은 전달하지 않습니다.','Households use group numbers. Names and birthdays are excluded.'),
++  t('오늘의 시간 지정 일정 중 시작 시각이 같은 일정을 찾습니다.','Checks timed appointments starting at the same time today.'),
++  t('오늘의 수입과 지출을 합산합니다. 계좌번호나 입금자 이름은 전달하지 않습니다.','Sums today’s inflows and outflows. No account numbers or payer names.'),
++  t('우편 동의와 주소가 있는 경우만 대상으로 합니다. 같은 세대나 주소가 반복되면 한 번만 계산합니다. 발송하지 않습니다.','Requires postal opt-in and an address. Counts each household or address at most once. Nothing is sent.')]
++ const proof=r?.proof?.[i]
++ let info=''
++ if(proof){
++   const rows=['directory','ledger','outbox'].map((k,j)=>`<div class="bk-proof"><b>${[t('명부 읽기','Directory read'),t('장부 쓰기','Ledger write'),t('발송함 쓰기','Outbox write')][j]}</b><span>${esc(r.control[k].id)} · ${j?'1 byte':'OK'}</span><span>${esc(proof[k].id)} · ${esc(proof[k].code)}</span></div>`).join('')
++   info=`<h3>${esc(proof.role)} · ${t('허용 1건 · 차단 6건','1 allowed · 6 denied')}</h3>
++     <small>OpenClaw · ${esc(r.id)} &nbsp; / &nbsp; NVIDIA OpenShell</small>
++     <div class="bk-proof"><b>${t('모의 파일','Test files')}</b><b>${t('대조','Control')} · UID ${r.control.uid}</b><b>OpenShell · UID ${proof.uid}</b></div>${rows}
++     <small>${t('파일 번호가 같아도 작업 권한은 다릅니다. 대조 실험은 모의 파일을 복원한 뒤 진행합니다. 다른 세 작업의 입력 읽기도 차단했습니다.','Same file IDs, different access. The control changes were reversed before the job. Three other workers’ inputs were also denied.')}</small>
++     <small class="bk-hash">Policy SHA-256 · ${esc(proof.policy)}</small>`
++ }
++ showLayer(names[i],`<div class="bk-explain"><p>${desc[i]}</p>${info||`<p>${t('검증 후 이곳에서 파일별 차단 내역을 확인할 수 있습니다.','Run a check to inspect file-level denials here.')}</p>`}</div>`)
++}
+diff --git a/Ui/bk-console.css b/Ui/bk-console.css
+new file mode 100644
+index 0000000..65ae48a
+--- /dev/null
++++ b/Ui/bk-console.css
+@@ -0,0 +1,33 @@
++#bk-console{isolation:isolate;overflow:hidden;border:1px solid #214742;border-radius:18px;background:#102c2c;color:#e8f5f2;font:500 15px/1.45 "Segoe UI","Malgun Gothic",sans-serif;letter-spacing:0;box-shadow:0 4px 12px #132f2712;min-width:0}
++.bkc-bar,.bkc-bottom,.bkc-bar>b,.bkc-bottom>div,#bk-console h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
++.bkc-bar,.bkc-bottom{padding:14px 23px;background:#163836;justify-content:space-between}
++.bkc-bar>b{font-size:18px;letter-spacing:-.025em}.bkc-bar>b svg{color:#8de5c2}.bkc-bar>b span{color:#81a29c}
++.bkc-bar>strong{font-size:14px;color:#ffdaa1;margin-left:auto}.bkc-bar .bkc-check,.bkc-bottom>strong{color:#9ceaca}
++.bkc-case,#bk-clock,.bkc-feed>div,.bkc-jobs code,.bkc-jobs time,.bkc-detail pre,.bkc-detail code{font-family:Consolas,"Courier New",monospace}
++.bkc-case{color:#bdd6d0;font-size:14px;margin-left:12px}#bk-clock{color:#c6dcd6;margin-left:10px}
++.bkc-body{display:grid;grid-template-columns:1.02fr 1fr}
++.bkc-feed,.bkc-test{padding:19px 24px;min-width:0}
++.bkc-test{border-left:1px solid #325350;background:#112f2e}
++#bk-console h3{font:650 19px/1.4 "Segoe UI","Malgun Gothic",sans-serif;margin:0 0 8px;color:white;letter-spacing:-.02em;justify-content:space-between}
++#bk-console h3 small{color:#abd0c5;font:500 14px/1.4 "Segoe UI","Malgun Gothic",sans-serif;letter-spacing:0}
++#bk-console .bkc-feed h3:not(:first-child){border-top:1px solid #34504e;padding-top:13px;margin-top:14px}
++.bkc-feed>div{display:flex;gap:15px;line-height:1.55;font-size:15px;overflow-wrap:anywhere;align-items:flex-start;color:#e0eeee}
++.bkc-feed em{font-style:normal;color:#8ff3c0}
++#bk-console time{color:#9abcb6;text-align:right;flex:0 0 50px;font-size:14px;padding-top:1px}
++#bk-console p{color:#bfdbd4;font-size:15px;margin:12px 0 23px}
++.bkc-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
++.bkc-pair div{padding:12px 15px;font-size:14px;color:#c3dfd9;background:#1f4441;border-radius:10px}
++.bkc-pair b{display:block;font-size:23px;letter-spacing:-.03em;color:#fff}
++.bkc-pair .bkc-denied{color:#ffcb80;font-family:Consolas,monospace}
++.bkc-jobs>div{display:grid;grid-template-columns:1.16fr 1fr .9fr 50px;gap:6px;align-items:center;min-height:37px;border-top:1px solid #31514f}
++.bkc-jobs code,.bkc-jobs span:last-child{color:#abcbc5;font-size:14px}.bkc-jobs b{color:#ffda9f;font-size:14px}
++.bkc-bottom{min-height:62px;padding-block:11px;color:#d6e8e4}
++.bkc-bottom>div{gap:7px}
++.bkc-bottom button{background:#244e49;color:white;border:1px solid #58827a;padding:6px 12px;border-radius:8px;font-size:14px;font-weight:600}
++.bkc-bottom button:hover,.bkc-bottom button:focus-visible{background:#416b64}
++.bkc-detail{color:#234a42;word-break:normal}
++.bkc-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#112e2c;color:#daffea;line-height:1.55;font-size:16px;border-radius:12px;padding:17px 20px;margin:12px 0}
++.bkc-detail code{font-size:14px;overflow-wrap:anywhere}
++@media(max-width:1230px){.bkc-feed,.bkc-test{padding:16px}.bkc-feed>div{gap:9px;font-size:14px}.bkc-pair div{font-size:13px;padding:10px}.bkc-jobs>div{font-size:14px}.bkc-jobs code{font-size:13px}}
++@media(max-width:1070px){.bkc-body{grid-template-columns:1fr}.bkc-test{border-left:0;border-top:1px solid #33514f}.bkc-case{margin-left:0}.bkc-bar,.bkc-bottom{padding:13px 16px}.bkc-jobs>div{grid-template-columns:1fr 1fr 1fr 50px}}
++@media(max-width:550px){.bkc-bar>strong{margin-left:0}.bkc-bar>b{font-size:16px}.bkc-jobs code{display:none}.bkc-jobs>div{grid-template-columns:1fr .8fr 48px}.bkc-pair b{font-size:18px}.bkc-pair div{font-size:12px}.bkc-feed>div{font-size:13px}.bkc-detail pre{font-size:13px;padding:10px}.bkc-bottom button{font-size:13px}.bkc-feed,.bkc-test{padding:14px}.bkc-feed span{min-width:0}}
+diff --git a/Ui/bk-console.js b/Ui/bk-console.js
+new file mode 100644
+index 0000000..f2d1258
+--- /dev/null
++++ b/Ui/bk-console.js
+@@ -0,0 +1,115 @@
++'use strict'
++// Progress comes from this authenticated check only. No saved replay or timer can complete it.
++async function bkStream(stamp){
++ const fail=()=>{throw Error(trBK('결과를 보류했습니다. 장부와 검증 도구를 확인하세요.','Result withheld. Check the book and local runtime.'))}
++ const response=await fetch('/api/bellkeeper',{method:'POST',headers:{Authorization:'Bearer '+token,
++  'X-Desk-Instance':S.instance,'Content-Type':'application/json',Accept:'application/x-ndjson'},
++  signal:AbortSignal.timeout(310000),body:JSON.stringify({day:S.today,version:S.version})})
++ if(response.status===401)endScreen()
++ if(!response.ok||!response.headers.get('content-type')?.startsWith('application/x-ndjson'))fail()
++ const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
++ let buffer='',result
++ try{
++  for(;;){
++   const {done,value}=await reader.read()
++   if(done)break
++   buffer+=value
++   if(buffer.length>50000)fail()
++   while(buffer.includes('\n')){
++    const pos=buffer.indexOf('\n'),data=JSON.parse(buffer.slice(0,pos))
++    buffer=buffer.slice(pos+1)
++    if(result||data.held||screenEnded||bkStamp()!==stamp)fail()
++    if(data.complete){result=data.complete;continue}
++    const e=data.progress
++    if(!e||typeof e.line!=='string'||!Number.isInteger(e.ms)||e.ms<0||bk.events.length>=16)fail()
++    bk.events.push(e)
++    const panel=$('#bk-console')
++    if(panel&&S.page==='bellkeeper'&&S.connected)panel.outerHTML=bkConsole(null)
++   }
++  }
++ }finally{await reader.cancel().catch(()=>{})}
++ const r=result?.report,events=bk.events
++ if(buffer||events.length!==16||!r||events[2].line!=='run '+r.id||events.at(-1).line!=='return '+r.id+' awaiting-review'
++  ||r.workers!==4||r.denials!==24||r.allowed!==4||!r.unchanged||r.proof.length!==4)fail()
++ for(const [i,p] of r.proof.entries()){
++  const event=events[7+i*2],hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(event.yaml))
++  const hex=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
++  if(hex!==p.policy||!event.line.endsWith(' '+hex)||!event.line.startsWith('start '+p.role+' ')||
++   p.uid!==r.control.uid||p.outbox.id!==r.control.outbox.id||p.outbox.code!=='EACCES')fail()
++ }
++ return result
++}
++const bkWorkers=['welcome','services','books','outreach']
++function bkConsole(report){
++ const t=trBK,ev=bk.events,words=i=>ev[i]?.line.split(' ')||[]
++ const cli=words(0),sandbox=words(5),control=words(6),started=words(7)
++ const finished=ev.filter(e=>e.line.startsWith('done ')),last=finished.at(-1)?.line.split(' ')
++ const clock=i=>`<time>${(ev[i].ms/1000).toFixed(1)}s</time>`
++ const row=(i,body)=>ev[i]?`<div>${clock(i)}<span>${body}</span></div>`:''
++ const label=report?t('검증 완료','Verified'):t('실행 중 · 미검증','Live · unverified')
++ const mixed=t('발송함 쓰기 비교','Outbox write test')
++ const launch=ev.length?t('실행 기록','Execution log'):t('로컬 OpenClaw 시작 중','Starting local OpenClaw')
++ const names=[t('세대','Households'),t('일정','Schedule'),t('회계','Cashbook'),t('우편','Postal review')]
++ const id=words(2)[1]
++ return `<section id="bk-console" aria-label="${launch}">
++  <div class="bkc-bar"><b>${ico('bellkeeper',20)} Bellkeeper <span>/</span> ${launch}</b>
++   <span class="bkc-case">${id?'RUN &nbsp;'+esc(id):t('기기 내 실행','LOCAL')}</span>
++   <strong class="${report?'bkc-check':''}">${report?'✓':'●'} ${label} <span id="bk-clock">${bk.elapsed}s</span></strong></div>
++  <div class="bkc-body">
++   <div class="bkc-feed">
++    <h3>OpenClaw ${ev[0]?esc(cli[2]):''} ${ev[0]?`<small>PID ${esc(cli[1])}</small>`:''}</h3>
++    ${ev[0]?row(0,'<em>openclaw</em> '+esc(cli.slice(3).join(' '))):`<p>${t('CLI 플러그인을 불러오고 있습니다.','Loading the installed CLI plugin…')}</p>`}
++    ${row(1,'tool &nbsp; '+esc(words(1)[1]||''))}
++    ${row(2,'run &nbsp;&nbsp; '+esc(id||''))}
++    <h3>NVIDIA OpenShell ${esc(sandbox[1]||'')} ${ev[4]?'<small>Landlock</small>':''}</h3>
++    ${ev[3]?row(3,'Linux guest &nbsp;·&nbsp; QEMU PID '+esc(words(3)[1])):`<p>${t('허가된 작업을 기다리는 중','Waiting for dispatch')}</p>`}
++    ${ev[5]?row(5,'<em>'+esc(sandbox.join(' '))+'</em>'):''}
++    ${ev[7]?row(7,esc(started[3]+' '+started[6])+'<br>'+esc(started[7])):''}
++    ${ev[15]?row(15,'<em>↳ '+esc(words(15)[1])+'</em> · '+esc(words(15)[2])):''}
++   </div>
++   <div class="bkc-test">
++    <h3>${mixed} ${ev[6]?`<small>UID ${esc(control[1])} · ${t('파일','file')} ${esc(control[2])}</small>`:''}</h3>
++    <div class="bkc-pair"><div>${t('대조 · 격리 전','Control · outside sandbox')}<b>${ev[6]?t('1바이트 기록','Wrote 1 byte'):'—'}</b></div>
++    <div>${t('OpenShell 내부','Inside OpenShell')}<b class="bkc-denied">${last?esc(last[4]):'—'}</b></div></div>
++    <div class="bkc-jobs">${names.map((name,i)=>{
++     const j=7+i*2,done=words(j+1)
++     return `<div><span>${name}</span><code>${bkWorkers[i]}</code>${ev[j+1]?`<b>${esc(done[5])} ${t('차단','denied')}</b>${clock(j+1)}`:`<span>${ev[j]?t('실행 중','Running'):t('대기','Pending')}</span>`}</div>`
++    }).join('')}</div>
++   </div>
++  </div>
++  <div class="bkc-bottom" role="status">
++   ${report?`<strong>${t('허용 4건 · 차단 24건 · 파일 변경 없음','4 allowed · 24 denied · files unchanged')}</strong>
++    <div><button data-fn="bkPolicy" data-arg="3">policy.yaml</button><button data-fn="bkRole" data-arg="3">${t('차단 증거','Inspect denials')}</button><button data-fn="bkDetails">${t('원본 기록','Event log')}</button><button data-fn="bkToggle">${t('접기','Collapse')}</button></div>`:
++    `<span>${ev[6]?t('모의 파일 대조 후 복구 완료 · 결과 확인 중','Control write reversed on the test file. Checking results…'):t('모의 장부 · 실제 수납과 발송 없음','Practice book · no posting or sending')}</span><b>${finished.length} / 4 ${t('작업 완료','jobs complete')}</b>`}
++  </div>
++ </section>`
++}
++actions.bkToggle=()=>{if(bkLive()){bk.expanded=!bk.expanded;paintPage()}}
++actions.bkPolicy=n=>{
++ const report=bkLive(),index=Number(n),t=trBK
++ if(!report||!report.proof[index])return
++ const e=bk.events[7+index*2],p=report.proof[index]
++ showLayer('NVIDIA OpenShell  /  '+p.role+'  /  policy.yaml',`<div class="bkc-detail">
++  <p>${t('실행 번호','Run')} <b>${esc(report.id)}</b> &nbsp;·&nbsp; /etc/openshell/policy.yaml</p>
++  <pre>${esc(e.line.split(' ').slice(2,-1).join(' '))}</pre>
++  <pre>${esc(e.yaml)}</pre><p>✓ ${t('게스트의 정책과 SHA-256 일치','SHA-256 matches the policy loaded in the guest')}</p>
++  <code>${esc(p.policy)}</code></div>`,
++  bkWorkers.map((worker,i)=>btn(worker,'bkPolicy','',i===index?'primary':'',String(i))).join('')+btn(t('닫기','Close'),'close'),'broad')
++}
++actions.bkDetails=()=>{
++ const r=bkLive(),t=trBK
++ if(!r)return
++ showLayer('OpenClaw  /  NVIDIA OpenShell  /  '+r.id,`<div class="bkc-detail">
++  <p>${t('플러그인과 리눅스 게스트에서 선택한 이벤트 · 데스크에서 수신한 시각','Selected plugin and Linux guest events · timestamps from the local runner')}</p>
++  <pre>${bk.events.map(e=>esc((e.ms/1000).toFixed(2).padStart(6)+'s  '+e.line)).join('\n')}</pre>
++  </div>`,btn(t('기록 저장','Save evidence JSON'),'bkSaveTrace','','primary')+btn(t('닫기','Close'),'close'),'broad')
++}
++actions.bkSaveTrace=()=>{
++ const report=bkLive()
++ if(!report)return
++ const data={format:'bellkeeper-live-1',practice:true,version:S.version,day:S.today,events:bk.events,report}
++ const a=document.createElement('a')
++ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}))
++ a.download='Bellkeeper-'+report.id+'.json'
++ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
++}
+diff --git a/Ui/counter.js b/Ui/counter.js
+index 255c34e..9ca457e 100644
+--- a/Ui/counter.js
++++ b/Ui/counter.js
+@@ -210,6 +210,10 @@ function counterWatchBanner(){
+  $('#counterWatchBanner')?.remove();
+  const mark=S.status?.counterWatch;
+  if(!mark?.pending||!S.connected)return;
++ if(englishDesk){
++  $('#page')?.insertAdjacentHTML('afterbegin',`<div class="note warn" id="counterWatchBanner" role="status">A previous entry needs confirmation. Check before entering it again. ${btn('Review save','lastCounter','search','primary')}</div>`)
++  return
++ }
+  $('#page')?.insertAdjacentHTML('afterbegin',`<div class="counterWatch note warn" role="status" id="counterWatchBanner">
+   <div><strong>이 창구에서 저장을 확인할 건이 있습니다</strong>
+   <p>${esc(mark.at)}　·　새로 입력하지 말고 먼저 주 PC에서 저장 번호를 확인하세요.</p></div>
+diff --git a/Ui/forms.js b/Ui/forms.js
+index 08caa70..06c8109 100644
+--- a/Ui/forms.js
++++ b/Ui/forms.js
+@@ -21,12 +21,12 @@ function showLayer(title,body,footer='',cl='',formId=''){
+  if(!$('#layer').childElementCount)returnFocus=document.activeElement;
+  S.dirty=false;
+  $('#shell').inert=true;document.body.classList.add('overlay');
+- $('#layer').innerHTML=`<section class="modal ${cl}" role="dialog" aria-modal="true" aria-labelledby="window-title"><div class="modalHead"><h2 id="window-title">${esc(title)}</h2><div>${layoutButtons()}${tool('닫기','close','x')}</div></div><${formId?'form id="'+formId+'"':'div'} class="modalWrap" autocomplete="off"><div class="modalBody">${body}<div class="alert" role="alert" hidden></div></div><footer>${footer||btn('닫기','close')}</footer></${formId?'form':'div'}></section>`;
++ $('#layer').innerHTML=`<section class="modal ${cl}" role="dialog" aria-modal="true" aria-labelledby="window-title"><div class="modalHead"><h2 id="window-title">${esc(title)}</h2><div>${englishDesk?'':layoutButtons()}${tool(englishDesk?'Close':'닫기','close','x')}</div></div><${formId?'form id="'+formId+'"':'div'} class="modalWrap" autocomplete="off"><div class="modalBody">${body}<div class="alert" role="alert" hidden></div></div><footer>${footer||btn(englishDesk?'Close':'닫기','close')}</footer></${formId?'form':'div'}></section>`;
+  const target=$('#layer [autofocus],#layer input:not([type=hidden]):not([readonly]),#layer textarea')||$('#layer [data-fn=close]');target?.focus({preventScroll:true})
+ }
+ function closeLayer(force=false){
+  if(!$('#layer').childElementCount)return true;
+- if(!force&&S.dirty&&!confirm('저장하지 않은 입력 내용이 있습니다. 닫을까요?'))return false;
++ if(!force&&S.dirty&&!confirm(englishDesk?'Discard your unsaved changes?':'저장하지 않은 입력 내용이 있습니다. 닫을까요?'))return false;
+  const last=$('#layer [data-bridge-ticket]')?.dataset.bridgeTicket;
+  if(last)api('bridge/cancel',{ticket:last}).catch(()=>{});
+  $('#layer').replaceChildren();document.body.classList.remove('overlay');$('#shell').inert=false;S.dirty=false;editor=null;
+@@ -345,6 +345,10 @@ async function verifiedEntry(form,operation){
+    throw e
+   }
+   if(form.isConnected){
++   if(englishDesk){
++    showLayer('Save unconfirmed','<p>Do not enter the same amount twice. Check the original save reference after the desk reconnects.</p>',btn('Close','close')+btn('Review save','lastCounter','search','primary'),'narrow')
++    return null
++   }
+    showLayer('저장 확인 필요',`<p class="note warn">주 PC의 응답을 확인하지 못했습니다. 같은 금액을 새로 입력하지 마세요.</p>
+    <p>연결이 돌아오면 마지막 저장 확인에서 원래 요청을 조회하세요. 조회만으로 새 거래가 발생하지 않습니다.</p>`,
+     btn('닫기','close')+btn('마지막 저장 확인','lastCounter','search','primary'),'narrow')
+diff --git a/Ui/index.html b/Ui/index.html
+index be29d87..62ba398 100644
+--- a/Ui/index.html
++++ b/Ui/index.html
+@@ -59,6 +59,10 @@
+ <link rel="stylesheet" href="finance.css">
+ <link rel="stylesheet" href="workflow.css">
+ <link rel="stylesheet" href="reading.css">
++<link rel="stylesheet" href="bellkeeper.css">
++<script src="bellkeeper.js" defer></script>
++<link rel="stylesheet" href="bk-console.css">
++<script src="bk-console.js" defer></script>
+ </head>
+ <body>
+ <div id="shell">

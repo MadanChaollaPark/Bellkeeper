@@ -1,0 +1,7 @@
+{
+  "id":"haeju-desk",
+  "name":"Haeju Desk",
+  "description":"Route private Keumkang requests to the Windows practice desk for protected planning and human approval.",
+  "contracts":{"tools":["haeju_intake"]},
+  "configSchema":{"type":"object","additionalProperties":false,"properties":{}}
+}

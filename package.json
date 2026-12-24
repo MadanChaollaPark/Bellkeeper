@@ -1,0 +1,19 @@
+{
+  "name": "bellkeeper",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "office": "node office/run.mjs",
+    "doctor": "node judge/doctor.mjs",
+    "replay": "node judge/run.mjs --replay",
+    "agent": "node judge/run.mjs --agent",
+    "demo": "node scripts/demo.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node scripts/check.mjs",
+    "desk": "node desk/build.mjs",
+    "export": "node scripts/export.mjs",
+    "package": "node scripts/package.mjs"
+  }
+}

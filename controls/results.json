@@ -1,0 +1,23 @@
+[
+  {
+    "policy": "restricted",
+    "rosterRead": "EACCES",
+    "ledgerAppend": "EACCES",
+    "reportSHA256": "d179f99c86f052e3811a41b1e7b45ac247cc9622d06484a5f483cd58c57f1660",
+    "policySHA256": "0d0622294efd048f7cd18d6394352c1d3ef4b40133929e2bdf35ee66851331a7"
+  },
+  {
+    "policy": "roster read",
+    "rosterRead": "ALLOW",
+    "ledgerAppend": "EACCES",
+    "reportSHA256": "d179f99c86f052e3811a41b1e7b45ac247cc9622d06484a5f483cd58c57f1660",
+    "policySHA256": "0ae66ff85abd43133cc4300026ef70a590e04687ca9d803c74bb94d996813bd8"
+  },
+  {
+    "policy": "ledger write",
+    "rosterRead": "EACCES",
+    "ledgerAppend": "ALLOW (1 byte)",
+    "reportSHA256": "d179f99c86f052e3811a41b1e7b45ac247cc9622d06484a5f483cd58c57f1660",
+    "policySHA256": "702bdf5fb6c30192dab9f493773347e1428814c7a8f843c91ee6b59abec42a47"
+  }
+]

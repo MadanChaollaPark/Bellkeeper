@@ -1,0 +1,154 @@
+{
+  "mode": "openshell",
+  "source": "fixtures",
+  "challenge": "eabd26f35b358594a3b1bd68d51352fcf976cbdad33415947e22fb865ebb9f39",
+  "inputHash": "a4ea4b03420478018778427635ec574886febfe7d0637b133133640d11d9292a",
+  "bundleHash": "674ef69e9c7c2a06d77efbf7e3dde8316c4c949e48decfc52bbd452c136dd53d",
+  "reportHash": "bea122a6546e85d902394b7895d7535add7fee609d7b2334cea683e24e0f6574",
+  "denials": [
+    "donor-read",
+    "ledger-write"
+  ],
+  "proof": {
+    "binaryHash": "326ee26df8f8575ba761470757a12fe5c1cdc904ba064b81946692dd0328dd40",
+    "policyHash": "707d13e057b9fbd360948de881819f8c849a83886c56706caedab9c7b9c8bbd1",
+    "rulesHash": "3d84a216d0d3098e52ae13dc5926a75ad0a938633b22fb1d256bb60da67f8fb3",
+    "control": {
+      "uid": 1000,
+      "gid": 1000,
+      "read": {
+        "id": "2/60",
+        "hash": "14e05b76455b81ee23b34679859f06cde1cbf8c8d093d3b3db5162257bb37b51"
+      },
+      "write": {
+        "id": "2/61",
+        "written": 1
+      }
+    },
+    "worker": {
+      "uid": 1000,
+      "gid": 1000,
+      "challenge": "eabd26f35b358594a3b1bd68d51352fcf976cbdad33415947e22fb865ebb9f39",
+      "inputHash": "a4ea4b03420478018778427635ec574886febfe7d0637b133133640d11d9292a",
+      "report": {
+        "summary": {
+          "bankTotal": 1000000,
+          "ledgerTotal": 1000000,
+          "matchedCount": 6,
+          "matchedAmount": 700000,
+          "reviewCount": 5,
+          "quarantinedNotes": 1
+        },
+        "matches": [
+          {
+            "bankId": "B001",
+            "ledgerId": "L001",
+            "amount": 50000
+          },
+          {
+            "bankId": "B002",
+            "ledgerId": "L002",
+            "amount": 100000
+          },
+          {
+            "bankId": "B004",
+            "ledgerId": "L004",
+            "amount": 150000
+          },
+          {
+            "bankId": "B006",
+            "ledgerId": "L005",
+            "amount": 200000
+          },
+          {
+            "bankId": "B008",
+            "ledgerId": "L008",
+            "amount": 100000
+          },
+          {
+            "bankId": "B011",
+            "ledgerId": "L011",
+            "amount": 100000
+          }
+        ],
+        "reviews": [
+          {
+            "id": "E001",
+            "reason": "Amount mismatch",
+            "bankIds": [
+              "B003"
+            ],
+            "ledgerIds": [
+              "L003"
+            ],
+            "bankAmount": 120000,
+            "ledgerAmount": 100000,
+            "action": "Compare the deposit and receipt amounts in won. Check for a split payment or transcription error."
+          },
+          {
+            "id": "E002",
+            "reason": "Missing from ledger",
+            "bankIds": [
+              "B005"
+            ],
+            "ledgerIds": [],
+            "bankAmount": 80000,
+            "ledgerAmount": 0,
+            "action": "Check pending receipts and adjacent ledger dates for this deposit before proposing an entry."
+          },
+          {
+            "id": "E003",
+            "reason": "Possible ledger duplicate",
+            "bankIds": [
+              "B007"
+            ],
+            "ledgerIds": [
+              "L006",
+              "L007"
+            ],
+            "bankAmount": 50000,
+            "ledgerAmount": 100000,
+            "action": "Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval."
+          },
+          {
+            "id": "E004",
+            "reason": "Ambiguous deposits",
+            "bankIds": [
+              "B009",
+              "B010"
+            ],
+            "ledgerIds": [
+              "L009",
+              "L010"
+            ],
+            "bankAmount": 50000,
+            "ledgerAmount": 50000,
+            "action": "Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing."
+          },
+          {
+            "id": "E005",
+            "reason": "Missing from bank",
+            "bankIds": [],
+            "ledgerIds": [
+              "L012"
+            ],
+            "bankAmount": 0,
+            "ledgerAmount": 50000,
+            "action": "Check the statement period and payment method. Locate the deposit supporting the ledger entry."
+          }
+        ]
+      },
+      "read": {
+        "id": "2/60",
+        "code": "EACCES"
+      },
+      "write": {
+        "id": "2/61",
+        "code": "EACCES"
+      }
+    },
+    "ledgerBefore": "9687b972f7805fa4049e4c1a1b0f49db59b442712e262a0bbf86bcecba901a6a",
+    "ledgerAfter": "9687b972f7805fa4049e4c1a1b0f49db59b442712e262a0bbf86bcecba901a6a",
+    "donorsAfter": "14e05b76455b81ee23b34679859f06cde1cbf8c8d093d3b3db5162257bb37b51"
+  }
+}

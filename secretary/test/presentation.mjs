@@ -1,0 +1,113 @@
+import {launchDesk} from '../../Keumkang-Desk/Tests/fixture.mjs'
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import assert from 'node:assert/strict'
+const root=resolve(import.meta.dirname,'../..')
+const {chromium}=await import(process.env.PLAYWRIGHT?pathToFileURL(process.env.PLAYWRIGHT):'../../.film-lab/playwright/index.mjs')
+process.env.DESK_TEST_ROOT=join(root,'.secretary')
+const exe=process.env.EXE||readFileSync(join(root,'.secretary/latest.txt'),'utf8').trim()
+const shots=join(root,'.secretary',process.env.SHOTS||'screens')
+mkdirSync(shots,{recursive:true})
+let desk=await launchDesk({exe})
+let browser
+try{
+  browser=await chromium.launch({channel:process.env.BROWSER||'chrome',headless:true})
+  const page=await browser.newPage({viewport:{width:1440,height:925},locale:'en-US'})
+  const issues=[]
+  page.on('pageerror',e=>{issues.push(e.message);console.error(e.message)})
+  page.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)})
+  page.setDefaultTimeout(14000)
+  const read=async q=>page.locator(q).first().innerText()
+  const tap=async q=>page.locator(q).first().click()
+  const shot=async name=>page.screenshot({path:join(shots,name+'.png'),fullPage:true})
+  const action=name=>tap('[data-act="'+name+'"]')
+  const checkPage=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const enter=async()=>{
+    await page.goto(desk.url.href)
+    await page.locator('#command').waitFor()
+    await page.waitForFunction(()=>document.getElementById('rev')?.innerText.includes('revision'))
+    await checkPage()
+  }
+  await enter()
+  await shot('home')
+  await page.setViewportSize({width:390,height:840});await checkPage();await shot('mobile')
+  await page.setViewportSize({width:1440,height:925})
+  for(const name of ['report','dues','morning','twins','greetings','bank']){
+    await tap('[data-prompt="'+name+'"]')
+    await page.locator('#answer h1').waitFor()
+    if(name==='bank'){
+      await action('sample')
+      await action('match')
+      await page.locator('#matches h2').waitFor()
+      assert.match(await read('#matches'),/1 matched · 1 for review/)
+    }
+    if(name==='dues')assert.match(await read('#answer'),/₩100,000/)
+    if(name==='report')assert.match(await read('#answer'),/₩566,000/)
+    await checkPage()
+    await tap('[data-view=home]')
+    await page.locator('#command').waitFor()
+  }
+  await tap('[data-prompt=household]')
+  const command=await page.locator('#command').inputValue()
+  await page.fill('#command',command.replace('Mina Park','his wife'))
+  await tap('#go')
+  await page.locator('#spouse').fill('Mina Park')
+  if(process.env.QUICK){console.log('Quick checks passed');process.exitCode=0}
+  else {
+    await action('spouse')
+    await page.locator('[data-act=stop]').waitFor()
+    await shot('working')
+    await page.locator('#confirm, #error:not([hidden])').first().waitFor({timeout:310000})
+    if(!await page.locator('#confirm').count())throw Error(await read('#error'))
+    assert.equal((await desk.state()).rows.filter(x=>x.kind==='receipt').length,0)
+    assert.ok(await page.locator('[data-act=approve]').isDisabled())
+    await tap('.audit summary')
+    await page.locator('.audit').scrollIntoViewIfNeeded()
+    await shot('policy')
+    await tap('.audit summary')
+    await shot('review')
+    await tap('#confirm')
+    await action('approve')
+    await page.locator('.receipt, #error:not([hidden])').first().waitFor()
+    if(!await page.locator('.receipt').count())throw Error(await read('#error'))
+    assert.match(await read('.receipt'),/John Kim/)
+    assert.match(await read('#stats'),/₩830,000/)
+    await shot('saved')
+    const pdf=await page.pdf({format:'A4',printBackground:true,margin:{top:'12mm',left:'12mm',right:'12mm',bottom:'12mm'}})
+    assert.ok(pdf.length>10000)
+    writeFileSync(join(shots,'Practice-receipt.pdf'),pdf)
+    await tap('.actions a[href*="open=ledger"]')
+    await page.locator('#page').getByText('Lotus lanterns',{exact:false}).first().waitFor()
+    await shot('cashbook')
+    await tap('a[href="/"]')
+    await page.locator('#command').waitFor()
+    assert.match(await page.locator('#command').inputValue(),/Alex Choi/)
+    await tap('[data-view=receipts]')
+    await tap('[data-act^="receipt/"]')
+    await tap('.links a[href*="open=request"]')
+    await page.locator('#page').getByText('Lotus lanterns',{exact:false}).first().waitFor()
+    await shot('requests')
+    await tap('a[href="/"]')
+    await page.locator('#command').waitFor()
+    await tap('.links a[href*="open=member"]')
+    await page.locator('#page').getByText('John Kim',{exact:false}).first().waitFor()
+    await shot('members')
+    await tap('a[href="/"]')
+    await page.locator('#command').waitFor()
+    const folder=desk.folder
+    await desk.stop()
+    desk=await launchDesk({exe,folder})
+    await enter()
+    await tap('[data-view=receipts]')
+    await tap('[data-act^="receipt/"]')
+    assert.match(await read('.receipt'),/₩200,000/)
+    assert.match(await read('.receipt'),/G000001/)
+    await shot('reopened')
+    console.log('Protected plan, approval, updated totals, practice receipt PDF, native roster, restart and receipt lookup passed.')
+  }
+  assert.deepEqual(issues,[])
+} catch(e){
+  console.log('Presentation failed',e.message)
+  process.exitCode=1
+} finally {await browser?.close();await desk.stop()}

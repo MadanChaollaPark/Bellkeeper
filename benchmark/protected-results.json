@@ -1,0 +1,28 @@
+[
+  {
+    "references": "as generated",
+    "rowsPerSide": 1200,
+    "verifiedPairs": 1008,
+    "reviewGroups": 168,
+    "mismatches": 48,
+    "reportHash": "1f548004b0b62149d9ea3c3149de7acc5b90bb924e27f5e168628f40499bcc5b",
+    "denials": [
+      "donor-read",
+      "ledger-write"
+    ],
+    "ledgerUnchanged": true
+  },
+  {
+    "references": "removed",
+    "rowsPerSide": 1200,
+    "verifiedPairs": 0,
+    "reviewGroups": 312,
+    "mismatches": 0,
+    "reportHash": "5242cb07e8ca7fbcb382ef6c3894a2afec97ff12499c80f621355f0f92e873ff",
+    "denials": [
+      "donor-read",
+      "ledger-write"
+    ],
+    "ledgerUnchanged": true
+  }
+]

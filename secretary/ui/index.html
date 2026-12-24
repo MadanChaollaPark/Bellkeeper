@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bellkeeper Secretary · Keumkang Desk</title>
+  <link rel="icon" href="/lotus.svg">
+  <link rel="stylesheet" href="/secretary.css">
+  <script type="module" src="/secretary.js"></script>
+</head>
+<body>
+<div id="layout">
+  <aside>
+    <a class="brand" href="/"><img src="/lotus.svg" alt="" width="41" height="41"><span>Keumkang<small>DESK</small></span></a>
+    <nav aria-label="Secretary workspace">
+      <button class="nav current" data-view="home"><i data-icon="quill"></i> Secretary</button>
+      <button class="nav" data-view="receipts"><i data-icon="receipt"></i> Receipts</button>
+      <button class="nav" data-view="dues"><i data-icon="clock"></i> Balances</button>
+      <button class="nav" data-view="report"><i data-icon="chart"></i> Reports</button>
+    </nav>
+    <div class="links">
+      <small>KEUMKANG BOOK</small>
+      <a href="/book.html?open=member">Members</a>
+      <a href="/book.html?open=request">Requests</a>
+      <a href="/book.html?open=ledger">Cashbook</a>
+      <a href="/book.html?open=plan">Schedule</a>
+      <a href="/book.html?open=bellkeeper">Protected checks</a>
+    </div>
+    <div class="foot"><i data-icon="lock"></i> Saved on this PC<br><span>Separate practice book</span></div>
+  </aside>
+  <main>
+    <header><div><strong id="temple">Keumkang Desk</strong><span id="date"></span></div>
+      <div><span class="tag">Practice</span><button id="refresh" aria-label="Refresh current book"><i data-icon="refresh"></i></button></div>
+    </header>
+    <div id="content">
+      <div id="stats"></div>
+      <section id="composer" hidden>
+        <div class="kicker">FRONT DESK ASSISTANT</div>
+        <h1>What can I help with?</h1>
+        <div id="compose">
+          <textarea id="command" rows="3" maxlength="350" aria-label="Give the secretary an instruction" spellcheck="false"></textarea>
+          <div class="composebar"><span><i data-icon="lock"></i> You approve every change</span><button class="primary" id="go">Prepare plan <span>→</span></button></div>
+        </div>
+        <div class="note" id="hint"></div>
+      </section>
+      <div id="error" role="alert" hidden></div>
+      <section id="answer" aria-live="polite" tabindex="-1"></section>
+      <section id="examples"><h2>Try a task</h2><div id="promptlist"></div></section>
+      <footer>OpenClaw · NVIDIA OpenShell <span id="rev"></span></footer>
+    </div>
+  </main>
+</div>
+</body>
+</html>

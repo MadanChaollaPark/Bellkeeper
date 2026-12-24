@@ -1,0 +1,11 @@
+{
+  "id": "bellkeeper",
+  "name": "Bellkeeper",
+  "description": "Run four protected temple office desks and reconcile donations for review.",
+  "cliCommands": [
+    { "name": "bellkeeper", "description": "Run and review Bellkeeper reconciliations", "hasSubcommands": true }
+  ],
+  "skills": ["./skills"],
+  "contracts": { "tools": ["bellkeeper_calendar", "bellkeeper_status", "bellkeeper_reviews", "bellkeeper_dispatch", "bellkeeper_brief", "bellkeeper_office", "bellkeeper_office_brief"] },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

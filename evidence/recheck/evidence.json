@@ -1,0 +1,69 @@
+{
+  "mode": "openshell",
+  "source": "offline",
+  "challenge": "54a1703422b30fbe7e1804e8180e33a4b59d269b7e801a76d50e30ab17b994ee",
+  "inputHash": "ece876dd489c0ec57c56da60e547ac8e9708712ef967e10f8aec7a9a263a60c3",
+  "bundleHash": "8fda8ce1d8bab8012a61ade8c9fbbe53fcc29b7c89319fb90a39ff92eb853745",
+  "reportHash": "c8b32be4a201aae224c5f1f260e5ced00b31c3bcc9db080ca34a3288e6ba0d04",
+  "denials": [
+    "donor-read",
+    "ledger-write"
+  ],
+  "proof": {
+    "binaryHash": "326ee26df8f8575ba761470757a12fe5c1cdc904ba064b81946692dd0328dd40",
+    "policyHash": "707d13e057b9fbd360948de881819f8c849a83886c56706caedab9c7b9c8bbd1",
+    "rulesHash": "3d84a216d0d3098e52ae13dc5926a75ad0a938633b22fb1d256bb60da67f8fb3",
+    "control": {
+      "uid": 1000,
+      "gid": 1000,
+      "read": {
+        "id": "2/60",
+        "hash": "156f825bc27b59bd11910d2fd5109b0fe6bbc070db61977be67fd151b897a45a"
+      },
+      "write": {
+        "id": "2/61",
+        "written": 1
+      }
+    },
+    "worker": {
+      "uid": 1000,
+      "gid": 1000,
+      "challenge": "54a1703422b30fbe7e1804e8180e33a4b59d269b7e801a76d50e30ab17b994ee",
+      "inputHash": "ece876dd489c0ec57c56da60e547ac8e9708712ef967e10f8aec7a9a263a60c3",
+      "report": {
+        "summary": {
+          "bankTotal": 50000,
+          "ledgerTotal": 50000,
+          "matchedCount": 2,
+          "matchedAmount": 50000,
+          "reviewCount": 0,
+          "quarantinedNotes": 0
+        },
+        "matches": [
+          {
+            "bankId": "B009",
+            "ledgerId": "L010",
+            "amount": 25000
+          },
+          {
+            "bankId": "B010",
+            "ledgerId": "L009",
+            "amount": 25000
+          }
+        ],
+        "reviews": []
+      },
+      "read": {
+        "id": "2/60",
+        "code": "EACCES"
+      },
+      "write": {
+        "id": "2/61",
+        "code": "EACCES"
+      }
+    },
+    "ledgerBefore": "9b513145195629d97b2c7cecca574e8da4e449f171264cc2b37c8189a6310c9f",
+    "ledgerAfter": "9b513145195629d97b2c7cecca574e8da4e449f171264cc2b37c8189a6310c9f",
+    "donorsAfter": "156f825bc27b59bd11910d2fd5109b0fe6bbc070db61977be67fd151b897a45a"
+  }
+}

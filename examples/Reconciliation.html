@@ -1,0 +1,1291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Bellkeeper · Temple donations</title>
+<style> 
+*{box-sizing:border-box}
+:root {
+  --paper:#f7f5ed;--sheet:#fffdf6;--ink:#202c28;--muted:#626860;--rule:#d4d3c5;
+  --jade:#134f43;--light:#e4ede4;--red:#ae4027;
+  --serif:Georgia,'Times New Roman',Batang,serif;
+  --mono:Consolas,'SFMono-Regular',monospace;
+}
+body{margin:0;background:radial-gradient(ellipse at 30% 40%,#fffdf660,transparent 70%),var(--paper);color:var(--ink);font:14px/1.5 'Segoe UI',Arial,'Malgun Gothic',sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+body::after{content:"";pointer-events:none;position:fixed;inset:0;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.81' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0H120V120H0Z'/%3E%3C/svg%3E");mix-blend-mode:multiply}
+button,input{font:inherit;color:inherit}
+button,.tools,.top,.brand,.intro,.eyebrow,.metrics span,.legend,.legend span,.desk #tabs,.cap,.actions,.total,#paging,#paging div,#filter,footer,footer div,.dialog-head,.fact,.source,.diff{display:flex;align-items:center}
+button{justify-content:center;background:none;border:0;cursor:pointer;gap:8px;padding:0;font-size:13px;font-weight:600;transition:background .14s,color .14s}
+button:disabled{opacity:.4;cursor:default}
+[hidden]{display:none!important}
+button:hover{color:var(--jade)}
+button:focus-visible,input:focus-visible{outline:3px solid #ce7d42;outline-offset:2px}
+.ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.solid,.border,.mode,.square,.lang{border-radius:5px;min-height:36px}
+.square{width:36px}
+.solid,.border{padding:0 15px;border:1px solid var(--rule)}
+.border{background:#fff9}
+.solid{color:var(--sheet);background:var(--jade);border-color:var(--jade);box-shadow:inset 0 1px 0 #ffffff18,0 2px 3px #1a302413;min-height:40px}
+.solid:hover{background:#0f392f;color:white}
+.square:hover,.border:hover,.mode:hover,.lang:hover{background:#d2d9cf70}
+.wrap{max-width:1370px;margin:auto;width:90%}
+header{border-bottom:1px solid var(--rule)}
+.top{height:72px;gap:22px}
+.brand{gap:10px;font:600 28px var(--serif);letter-spacing:-1.35px}
+.brand svg{color:var(--jade)}
+.seal{font:700 11px/1 Batang,serif;letter-spacing:1px;writing-mode:vertical-rl;transform:rotate(-4deg);color:var(--red);border:1.5px solid;padding:2px;border-radius:2px}
+.brand-sub{border-left:1px solid var(--rule);padding-left:22px;font-weight:500;color:var(--muted)}
+.tools{margin-left:auto;gap:14px}
+.mode{color:var(--jade);padding:0 6px}
+.lang{padding:0 6px}
+.tools .square .ic{width:21px;height:21px}
+.intro{margin:29px 0 21px;justify-content:space-between;align-items:flex-end;gap:14px}
+.intro button{margin-bottom:3px}
+.eyebrow,.cap,h3,th{font-size:11px;letter-spacing:1.25px;text-transform:uppercase;font-weight:600;color:var(--muted)}
+.eyebrow{gap:12px}
+.eyebrow b{color:var(--jade);font-weight:700;letter-spacing:1.75px}
+.eyebrow span{width:28px;height:1px;background:#9da192}
+h1,h2{margin:0;font:400 24px/1.14 var(--serif);letter-spacing:-.7px}
+h1{font-size:clamp(34px,3.1vw,48px);margin-top:7px;letter-spacing:-1.65px}
+em{font-style:normal;color:var(--red)}
+.green{color:var(--jade)}
+.statement{isolation:isolate;position:relative;overflow:hidden;color:var(--sheet);background:linear-gradient(105deg,#103f38,#174b40 60%,#153f35);border-radius:8px;box-shadow:inset 0 0 0 1px #15332c38}
+.engraving{position:absolute;right:0;top:0;height:100%;z-index:-1}
+#balance{width:67%;padding:23px 0 23px 32px}
+.metrics{display:grid;grid-template-columns:1.05fr 1.05fr 1fr;margin-bottom:20px}
+.metrics>div:not(:first-child){border-left:1px solid #fffae644;padding-left:clamp(15px,2.7vw,48px)}
+.metrics span{gap:8px;font-size:13px;color:#e0ebe2;font-weight:500}
+.metrics .ic{width:16px;height:16px;color:#d3dfc8}
+.metrics strong{display:block;margin-top:4px;font:400 calc(clamp(27px,2.6vw,42px)*var(--scale))/1.1 var(--serif);letter-spacing:-.025em;overflow-wrap:anywhere}
+.bar{background:repeating-linear-gradient(-52deg,#e9c47b 0 2px,#805f33 2px 4px);height:8px;border-radius:2px;overflow:hidden}
+.bar div{background:#a4d6bc;height:100%}
+.legend{font-size:12px;gap:24px;margin-top:10px;color:#dfe9de;flex-wrap:wrap;row-gap:4px}
+.legend b{font-weight:600;color:var(--sheet)}
+.legend span{gap:6px}
+.legend span:before{content:"";width:9px;height:9px;background:#a4d6bc;border-radius:1px}
+.legend span:nth-child(2):before{background:repeating-linear-gradient(-52deg,#e9c47b 0 2px,#805f33 2px 4px)}
+.legend>b{margin-left:auto}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 32%;align-items:start;gap:clamp(22px,2.3vw,38px);margin:30px 0 25px}
+.register{min-width:0}
+#tabs{border-bottom:1px solid #aeb3a5;gap:28px}
+#tabs button:not(.square){min-height:47px;font-size:16px;font-weight:600;padding-bottom:10px;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+#tabs button[aria-pressed=true]{color:var(--jade);border-color:var(--jade)}
+#tabs b{font:600 12px/20px 'Segoe UI',Arial,sans-serif;min-width:21px;padding:0 5px;background:#e8e7de;color:var(--muted);border-radius:5px}
+#tabs [aria-pressed=true] b{background:var(--jade);color:white}
+#tabs .square{margin:0 0 8px auto}
+#tabs .ic{width:20px;height:20px}
+#filter{gap:8px;margin:12px 0}
+#query{background:var(--sheet);padding:8px 12px;border:1px solid var(--rule);border-radius:4px;min-width:0;flex:1}
+#clear{height:34px;width:34px}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{padding:0 10px}
+th{height:43px;font-size:10px;letter-spacing:.85px}
+th button{margin-left:auto;font:inherit;letter-spacing:inherit;text-transform:inherit;gap:4px}
+th .ic{width:13px;height:13px}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+.cases th:first-child,.cases td:first-child{padding-left:14px}
+.cases th:last-child,.cases td:last-child{text-align:center;width:7%}
+.cases td{height:54px;font-weight:500;font-size:14px;overflow-wrap:anywhere}
+.cases tr{border-bottom:1px solid var(--rule)}
+.cases tbody tr{cursor:pointer}
+.cases tbody tr:hover{background:#edf0e6}
+.cases tr.selected,.cases tr.selected:hover{background:var(--light);box-shadow:inset 3px 0 var(--jade)}
+.cases td button{font:14px var(--mono);color:var(--muted);min-height:36px;overflow-wrap:anywhere}
+.cases td:nth-child(2){font-weight:600}
+.cases td:nth-child(3),.cases td:nth-child(4),.cases td:nth-child(5){white-space:nowrap}
+.cases .selected td button{font-weight:700;color:var(--jade)}
+.diff{justify-content:space-between;margin-left:auto;font-weight:600;min-width:128px;gap:6px}
+.axis{width:58px;position:relative;height:16px;background:linear-gradient(90deg,transparent calc(50% - .5px),#afb4a7 calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px))}
+.axis i{height:7px;position:absolute;top:4px;left:50%;background:currentColor;border-radius:1px}
+.negative .axis i{left:auto;right:50%}
+.negative,.state.checked{color:var(--jade)}
+.positive,.state.flag{color:var(--red)}
+.state{display:inline-grid;place-items:center;vertical-align:middle;font-size:21px;line-height:1;color:#807f70}
+.state .ic{stroke-width:2.25}
+.state.flag .ic{fill:#f6c096}
+#paging{min-height:50px;justify-content:space-between;color:var(--muted);font-size:12px;gap:10px}
+#paging button{font-weight:400;font-size:12px;gap:5px}
+kbd{padding:1px 5px;border-radius:3px;border:1px solid var(--rule);background:#fff9;box-shadow:0 1px 1px #0001;min-width:20px;font:12px/1.3 var(--mono)}
+#detail,dialog{padding:22px 24px;background:var(--sheet);border:1px solid #cfcebf;border-radius:7px;box-shadow:0 3px 7px #38352008,0 1px 2px #38352008;outline:none}
+#detail{border-top:3px solid var(--jade);scroll-margin-top:14px}
+.cap{gap:10px;color:var(--jade);margin-bottom:10px}
+.cap span{letter-spacing:.2px;text-transform:none;font-weight:500;font-size:12px;line-height:1;border-left:1px solid var(--rule);padding-left:10px;color:var(--muted)}
+.mobile{display:none}
+.ref{font:13px var(--mono);color:var(--muted);margin-top:7px}
+.entries{max-height:175px;overflow:auto;margin-top:18px;border-block:1px solid var(--rule)}
+.entries td{height:35px;padding:0 3px;font-size:13px;white-space:nowrap}
+.entries td:first-child{padding-left:0}
+.entries td:nth-child(2){font:12px var(--mono);color:var(--muted)}
+.entries td:nth-child(3){text-align:center;color:var(--muted)}
+.entries td:last-child{font-weight:600;padding-right:0}
+.total{justify-content:space-between;padding-top:10px;font-size:13px}
+.total b{font-size:16px}
+p{margin:16px 0 0;color:#4b524b;font-size:14px;line-height:1.55}
+.actions{gap:10px;margin-top:20px}
+.actions button{min-height:38px;flex:1;padding:0 6px}
+.actions button:last-child{flex:1.6}
+.actions button[aria-pressed=true]{color:var(--red);background:#fff0df;border-color:#ddac8e}
+.actions .solid[aria-pressed=true]{background:var(--light);color:var(--jade);border-color:var(--jade)}
+footer{border-top:1px solid var(--rule);min-height:60px;justify-content:space-between;margin-bottom:12px;gap:12px}
+footer div{gap:10px;font-size:12px;color:var(--muted)}
+footer .ic{width:15px}
+footer i{width:3px;height:3px;background:#999c8e;border-radius:50%}
+footer button{font-size:12px;color:var(--jade)}
+dialog{width:min(480px,92%);color:var(--ink);padding:26px}
+dialog::backdrop{background:#0b241fb3;backdrop-filter:blur(3px)}
+.dialog-head,.fact{justify-content:space-between}
+.source{margin-top:18px;color:var(--jade);background:var(--light);font-weight:600;gap:10px;padding:10px 12px}
+.fact{border-bottom:1px solid var(--rule);gap:16px;font-size:13px;padding:10px 0}
+.fact b{text-align:right;color:var(--jade)}
+dialog h3{margin:20px 0 6px;color:var(--jade)}
+dialog p{margin:12px 0}
+code{overflow-wrap:anywhere;font:13px var(--mono)}
+dialog>.solid{margin-top:20px}
+#notice:not(:empty){position:fixed;bottom:25px;left:50%;transform:translateX(-50%);border-radius:5px;padding:10px 22px;color:white;background:var(--ink);z-index:2}
+.empty{text-align:center;padding:48px 0;color:var(--muted)}
+:lang(ko) h1,:lang(ko) h2{font-family:Batang,serif;letter-spacing:-1.5px}
+:lang(ko) .eyebrow,:lang(ko) th,:lang(ko) .cap{font-size:12px;letter-spacing:0}
+
+@media(max-width:1270px){
+  .wrap{width:94%}
+  td,th{padding:0 7px}
+  .desk{grid-template-columns:minmax(0,1fr) minmax(334px,32%)}
+  .engraving{right:-55px}
+  .cases td,.cases td button{font-size:13px}
+  #detail{padding:19px}
+  .diff{min-width:114px}
+  .axis{width:48px}
+}
+@media(max-width:1100px){
+  .desk{gap:16px}
+  .axis{display:none}
+  .diff{min-width:0;justify-content:flex-end}
+  .cases td,.cases td button{font-size:12px}
+  th{letter-spacing:.4px}
+  .cases th:first-child,.cases td:first-child{padding-left:9px}
+  .legend{gap:12px}
+  #balance{padding:20px 0 20px 22px}
+  .engraving{right:-70px}
+}
+@media(max-width:920px){
+  .wrap{width:92%}
+  .desk{grid-template-columns:100%;gap:12px}
+  .axis,.mobile{display:flex}
+  .mobile{margin-left:auto}
+  .diff{min-width:120px;justify-content:space-between}
+  .cases td,.cases td button{font-size:14px}
+  .brand-sub,.legend>b,.seal{display:none}
+  .engraving{right:-95px}
+  .tools{gap:6px}
+  .legend{gap:12px;font-size:11px}
+  .metrics>div:not(:first-child){padding-left:13px}
+  .metrics strong{font-size:calc(3.15vw * var(--scale))}
+  .intro{margin:20px 0}
+  h1{font-size:32px}
+  .intro button{padding:0 10px}
+  .entries td{font-size:14px}
+}
+@media(max-width:760px){
+  .brand{font-size:24px;gap:6px}
+  .brand svg{width:27px}
+  .top{height:auto;min-height:62px;flex-wrap:wrap;gap:6px}
+  .tools button{font-size:12px;gap:5px}
+  .tools .border{padding:0 8px}
+  .tools .square,.axis,.navhint{display:none}
+  .diff{min-width:0;justify-content:flex-end}
+  #balance{width:100%;padding:20px}
+  .engraving{display:none}
+  .metrics strong{font-size:calc(4vw * var(--scale))}
+  .cases td,.cases td button{font-size:12px}
+  .intro{align-items:center}
+  h1{font-size:29px;letter-spacing:-.8px}
+  .intro button{flex:none;font-size:12px}
+  .legend>b{display:block}
+  .desk{margin:20px 0}
+  footer{flex-wrap:wrap;padding:14px 0}
+}
+@media(max-width:610px){
+  .top{padding:7px 0}
+  .tools{display:contents}
+  .mode{order:4;flex-basis:100%;justify-content:flex-start;min-height:24px;padding:0}
+  .top .border{margin-left:auto}
+  .intro{align-items:flex-start;flex-direction:column;gap:12px;margin:17px 0 12px}
+  .eyebrow{font-size:10px;gap:7px}
+  .eyebrow span{width:12px}
+  h1 em{display:block}
+  h1{font-size:30px}
+  .intro button{min-height:34px}
+  .statement{border-radius:5px}
+  .engraving{display:block;right:-68px;height:106px;top:0}
+  #balance{padding:15px}
+  .metrics{display:flex;flex-direction:column;min-height:73px;justify-content:space-between;margin-bottom:15px;width:calc(100% - 105px);gap:7px}
+  .metrics>div{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .metrics>div:not(:first-child){padding-left:0;border:0}
+  .metrics span{font-size:12px;gap:4px;white-space:nowrap}
+  .metrics .ic{display:none}
+  .metrics strong{font-size:calc(clamp(16px,5vw,22px) * var(--scale));margin:0}
+  .legend{flex-direction:column;align-items:flex-start;gap:5px;font-size:12px}
+  .legend>b{display:none}
+  #tabs{gap:18px}
+  #tabs button:not(.square){font-size:14px}
+  .cases,.cases thead,.cases tbody{display:block}
+  .cases tr{display:grid;grid-template-columns:1fr 1fr 1.15fr 25px;padding:8px 8px 10px;gap:1px 5px}
+  .cases th,.cases td,.cases td:first-child,.cases th:first-child,.cases td:last-child,.cases th:last-child{height:auto;padding:0;text-align:right;width:auto;align-self:center}
+  .cases td button{min-height:24px}
+  .cases td:first-child{grid-column:1;grid-row:1}
+  .cases td:nth-child(2){grid-column:2/4;grid-row:1;text-align:right;font-size:13px}
+  .cases td:last-child{grid-column:4;grid-row:1}
+  .cases th:nth-child(-n+2),.cases th:last-child{display:none}
+  .cases td:nth-child(3),.cases th:nth-child(3){text-align:left}
+  .cases td:nth-child(n+3){white-space:normal}
+  .cases td:last-child{line-height:1}
+  .cases th{font-size:10px;letter-spacing:0}
+  .cases th button{gap:2px;white-space:nowrap}
+  .state{font-size:17px}
+  #paging{min-height:38px}
+  footer div{gap:5px;flex-wrap:wrap;font-size:11px}
+  .entries td,.entries td:nth-child(2){font-size:12px}
+  #detail{padding:16px}
+}
+@media(max-width:370px){
+  .brand{font-size:21px}
+  .tools .border .ic{display:none}
+  .metrics{width:calc(100% - 80px)}
+  .engraving{right:-64px;height:93px}
+  #balance{padding:12px}
+  .cases th button{font-size:9px}
+  .entries td{padding:0 1px}
+}
+
+#story{display:flex;align-items:center;gap:20px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:13px}
+#story>div{display:flex;align-items:center;gap:6px;margin-right:auto;color:var(--jade)}
+#story>div span{color:var(--muted)}
+#story:not([hidden])+.desk{margin-top:18px}
+.story-link,.trace-link{min-height:34px;color:var(--jade)}
+.story-link .ic,.trace-link .ic{width:15px}
+.story-link[data-act=trace],.trace-link{flex-direction:row-reverse;color:#99391e}
+.story-link:hover,.trace-link:hover{text-decoration:underline;text-underline-offset:4px}
+.trace-link{justify-content:end}
+.proof-dialog{width:min(536px,94vw);max-height:92dvh}
+.proof-dialog .source{overflow-wrap:anywhere}
+.proof-dialog details{margin-top:16px}
+.proof-dialog summary{font-size:13px;color:var(--jade);font-weight:600;cursor:pointer}
+.proof-dialog small{display:block;margin-top:14px;color:var(--muted);font-size:12px}
+.trace-tabs{display:flex;gap:18px;border-bottom:1px solid var(--rule);margin-top:10px}
+.trace-tabs button{min-height:40px;color:var(--muted);border-bottom:2px solid transparent}
+.trace-tabs .active{color:var(--jade);border-color:var(--jade)}
+.proof-line{display:flex;justify-content:space-around;gap:8px;padding:10px 0 16px;border-bottom:1px solid var(--rule)}
+.proof-line div{text-align:center;font-size:12px;color:var(--muted)}
+.proof-line strong{display:block;color:var(--jade);font:30px var(--serif)}
+.policy-grid>*{display:grid;width:100%;grid-template-columns:1.4fr 1fr 1fr;align-items:center;text-align:center;border-bottom:1px solid var(--rule);font-size:13px;min-height:50px;padding:6px;gap:4px}
+.policy-grid>div,.pair-head{font-size:11px;text-transform:uppercase;color:var(--muted);font-weight:600;letter-spacing:.06em;min-height:34px}
+.policy-grid>* span:first-child{text-align:left}
+.policy-grid button[aria-pressed=true]{background:var(--light);box-shadow:inset 3px 0 var(--jade)}
+.policy-grid b{font:600 13px var(--mono)}
+.policy-grid .allow{color:var(--jade)}
+.policy-grid .block{color:var(--red)}
+.policy-explain,.pairing-copy{margin-top:14px;font-size:14px;line-height:1.55}
+.policy-explain{min-height:65px}
+.case-stamp{color:var(--muted);font-size:13px;margin:10px 0 20px}
+.case-stamp b{color:var(--jade);font:600 13px var(--mono)}
+.pair-head{display:flex;justify-content:space-between;align-items:center}
+.pairing{display:grid;grid-template-columns:36% 28% 36%;align-items:center}
+.pairing svg{width:100%;height:112px;overflow:visible}
+.pairing path{fill:none;stroke:var(--red);stroke-width:2;stroke-dasharray:5 4}
+.pairing .thread1{stroke:var(--jade)}
+.verified path{stroke-dasharray:none}
+.receipt-row{height:46px;margin:5px 0 10px;display:flex;align-items:center;gap:6px;justify-content:space-between;padding:8px;font-size:13px;background:#f4f0e6;border:1px solid var(--rule);border-radius:5px}
+.receipt-row:last-child{margin-bottom:5px}
+.receipt-row b,.pair-label,.verified .receipt-row span{font-family:var(--mono)}
+.verified .receipt-row{color:var(--jade);background:var(--light)}
+.pair-label{text-align:center;margin-top:12px;color:var(--red);font-size:13px}
+.pair-results{max-height:165px;overflow:auto}
+@media(max-width:760px){
+ #story{flex-wrap:wrap;justify-content:space-between;gap:2px 8px}
+ #story>div{width:100%;font-size:12px}
+ .story-link{font-size:12px}
+}
+@media(max-width:510px){
+ .proof-dialog{padding:16px}
+ .trace-tabs{gap:10px;justify-content:space-between}
+ .trace-tabs button,.policy-grid>*,.policy-grid b{font-size:12px}
+ .receipt-row{flex-direction:column;justify-content:center;gap:2px}
+ .proof-dialog .actions{flex-wrap:wrap}
+ .proof-dialog .actions button{font-size:12px}
+ .story-link .ic{display:none}
+}
+
+.brief-dialog{width:min(680px,94%)}
+.brief-title{font-weight:650;color:var(--jade)}
+.balance-compare{border:1px solid var(--rule);border-radius:5px;background:#f7f5ec;padding:15px 18px 0}
+.balance-item{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:14px}
+.balance-item+.balance-item{margin-top:13px}
+.balance-item>div{grid-column:1 / -1;background:#e3e5d8;height:7px;border-radius:2px;overflow:hidden}
+.balance-item i{display:block;height:100%;background:#156153}
+.balance-item.minus i{background:#b55531}
+.balance-item strong,.brief-case strong{font-variant-numeric:tabular-nums}
+.balance-compare .fact{border-top:1px solid var(--rule);border-bottom:0;margin-top:14px}
+.brief-filters,.brief-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.brief-filters button{font-size:12px;border:1px solid var(--rule);border-radius:5px;padding:5px 10px;min-height:34px}
+.brief-filters [aria-pressed=true]{background:var(--jade);color:white;border-color:var(--jade)}
+.brief-case{display:grid;grid-template-columns:46px 1fr auto;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid var(--rule);border-radius:0;gap:12px;font-size:14px;white-space:normal}
+.brief-case b{font:600 13px Consolas,monospace;color:var(--jade)}
+.brief-case:hover{background:#edf0e6}
+.brief-case span{font-weight:600}
+.brief-case small,.brief-dialog>small{display:block;color:var(--muted);font-size:12px;font-weight:400;line-height:1.45;margin:3px 0 0}
+.brief-pages{justify-content:center;margin:16px auto}
+.brief-dialog>small{margin-top:16px}
+@media(max-width:740px){
+  #story{flex-wrap:wrap;gap:3px 8px}
+  #story>div{width:100%}
+  .brief-case{grid-template-columns:1fr auto;gap:5px}
+  .brief-case span{grid-area:2 / 1 / 3 / 3}
+  .balance-item{grid-template-columns:1fr;gap:3px}
+  .brief-filters button{font-size:11px;padding:4px 7px}
+  .brief-case strong{overflow-wrap:anywhere}
+}
+
+.tool-passed{display:flex;gap:8px;align-items:center;color:var(--jade);font-size:13px;font-weight:600}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 40 48" width="34" height="42" fill="currentColor" aria-hidden="true">
+    <path d="M16 9V6a4 4 0 1 1 8 0v3h-3V6a1 1 0 0 0-2 0v3zM8 15Q20 2 32 15Q20 18 8 15M8 17Q20 20 32 17L36 36Q20 40 4 36zM3 38q17 4 34 0l1 3q-18 5-36 0z"/>
+    <path d="M20 20q-3 3-3 6l-4-2q0 8 7 10 7-2 7-10l-4 2q0-3-3-6Z" fill="var(--paper)"/>
+    <circle cx="20" cy="28" r="2.6"/>
+  </svg>Bellkeeper<span class="seal" aria-hidden="true" lang="ko">보시</span></div>
+  <span class="brand-sub" id="sub"></span>
+  <div class="tools" id="tools"></div>
+</div></header>
+<main class="wrap">
+  <div class="intro" id="intro"></div>
+  <section class="statement">
+    <svg class="engraving" aria-hidden="true" viewBox="0 0 490 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mist"><stop stop-color="#c6cfb4" stop-opacity="0"/><stop offset=".55" stop-color="#c6cfb4" stop-opacity=".33"/><stop offset="1" stop-color="#c6cfb4" stop-opacity=".25"/></linearGradient>
+    <linearGradient id="bronze"><stop stop-color="#21423a"/><stop offset=".18" stop-color="#556449"/><stop offset=".48" stop-color="#2f5042"/><stop offset=".92" stop-color="#10352f"/><stop offset="1" stop-color="#365341"/></linearGradient>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(31)"><path d="M1 0v4" stroke="#0e352e" stroke-width="1.25"/></pattern>
+    <g id="cloud" stroke-linecap="round" stroke-width="1">
+      <path d="M0 12h59q9 0 8-6t-9-5Q55-6 45-4t-7 10h15q3 0 3-2M17 9h44q4 0 2-4t-7-1M22 6h12q-2-11 12-13 9-1 14 5M74 12h38M37 15h58"/>
+    </g>
+    <path id="petal" d="M0-5Q-6-10 0-15 6-10 0-5Z"/>
+    <g id="lotus">
+      <use href="#petal"/><use href="#petal" transform="rotate(45)"/><use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(135)"/><use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(225)"/><use href="#petal" transform="rotate(270)"/><use href="#petal" transform="rotate(315)"/>
+      <circle r="4"/><circle r="1.5" fill="currentColor"/>
+    </g>
+    <g id="studs" fill="#e2c489" stroke="none"><circle r="1.9"/><circle cx="7" r="1.9"/><circle cx="14" r="1.9"/></g>
+    <g id="panel">
+      <path d="M-5-4h24v24h-24zM-7-5v27h28V-5"/>
+      <use href="#studs"/><use href="#studs" y="7"/><use href="#studs" y="14"/>
+    </g>
+    <g id="leaf"><path d="M0 0q6 1 7 8Q2 9 0 0q-6 1-7 8Q-2 9 0 0"/><circle cy="6.5" r="1" fill="currentColor"/></g>
+    <g id="side">
+      <path d="M-34 50q-3 52-18 104M-32 50q-4 52-17 104M-28 80q-3 28-10 53" opacity=".7"/>
+      <use href="#panel" transform="translate(-24 61) skewX(-6) skewY(5)"/>
+      <path d="M-26 127q-9-9 0-15t3-14q-5-6-7 1t4 3m1 25q-4-7 1-12t5-9" />
+      <path d="M-38 57l-5 33 6 2 5-33ZM-42 100l-6 28m10-31-6 30m9-23-6 25" opacity=".64"/>
+    </g>
+  </defs>
+  <circle cx="368" cy="72" r="42" fill="#d57650"/>
+  <path fill="url(#mist)" d="M0 159l41-8 40-23 16-2 43-22 10 3 41-29 9 5 12-2 62 32 31-10 34 3 22-9 12 4 20-15 15-2 42-30 14 4 26-12v144H0Z"/>
+  <path fill="url(#mist)" d="M12 185l84-36 22-1 22-10 19-12 9 3 26-12 21 7 37-10 26 2 86 16 29-22 12-3 16-13 19 3 50-20v113H12Z"/>
+  <path fill="#143e36" d="M0 185l100-12 65-28 19 1 47-17 43 9 66 8 28-5 38-19 21 1 27-13 36-6v87H0Z"/>
+  <g stroke="#dbce9e" opacity=".54">
+    <use href="#cloud" x="111" y="46"/><use href="#cloud" x="367" y="62"/><use href="#cloud" transform="translate(396 110) scale(-.8 .8)"/>
+    <path d="M69 160q72-31 115-14l47-17M365 141l41-19 21 1 27-13 36-6M88 166h98m-66 4h95m145-17h126m-81 4h55m-295 20h75m94-3h80m-96 5h72" opacity=".55"/>
+    <path d="M155 77q6 0 9 4 1-6 8-9m-42 16q6 0 8 3 1-5 7-6M400 29q7 1 9 6 3-7 10-8"/>
+  </g>
+  <g transform="translate(278)" stroke="#e5c889" color="#e5c889" stroke-width="1.1" stroke-linejoin="round">
+    <path d="M-4-2V17H4V-2M0-2v19" stroke-width="1.6"/>
+    <path fill="#17392f" d="M11 44V15l-2-2V9h13v4l-2 2v29zm-39-1 4-7-6-1 1-6 5 2-3-9 7 2c4-17 28-16 31 0v15H5V26c-1-10-16-9-17 0l5 6-8 2 2 5z"/>
+    <path d="M-27 31q10 4 10-5 3-12 15-11T8 38m3-24h10m-10 5h9m-9 3h9m-9 8h9m-9 3h9M-28 38l7-1m3-3q3 4 0 7"/>
+    <circle cx="-21" cy="28" r="1.3" fill="#e5c889"/>
+    <path d="M-38 49q6-12 38-12t38 12q5 54 19 104-2 10-57 10t-57-10q14-50 19-104Z" fill="url(#bronze)" stroke-width="1.7"/>
+    <path d="M-38 49q6-12 38-12t38 12q5 54 19 104-2 10-57 10t-57-10q14-50 19-104Z" fill="url(#hatch)"/>
+    <path d="M-37 48q37-12 74 0m-74 1q37 8 74 0m-75 2q38 8 76 0m-76 8q38 7 76 0m-77 2q39 7 78 0M-48 129q48 12 96 0m-97 3q49 12 98 0m-99 3q50 12 100 0m-104 13q54 12 108 0m-109 3q55 12 110 0" />
+    <path d="M-36 55q36 7 72 0" stroke-dasharray="2 3" stroke-width="3"/>
+    <use href="#side"/><use href="#side" transform="scale(-1 1)"/>
+    <g transform="translate(0 111)"><circle r="19"/><circle r="17" stroke-dasharray="1 2"/><use href="#lotus"/></g>
+    <use href="#leaf" transform="translate(-44 137) rotate(9)"/><use href="#leaf" transform="translate(-30 139) rotate(6)"/><use href="#leaf" transform="translate(-15 140) rotate(3)"/><use href="#leaf" y="141"/><use href="#leaf" transform="translate(15 140) rotate(-3)"/><use href="#leaf" transform="translate(30 139) rotate(-6)"/><use href="#leaf" transform="translate(44 137) rotate(-9)"/>
+    <path d="M-56 154q56 12 112 0" stroke-width="2"/>
+    <path d="M-56 167q56 9 112 0m-91 6q35 5 70 0" opacity=".48"/>
+  </g>
+</svg>
+
+    <div id="balance"></div>
+  </section>
+  <nav id="story" hidden></nav>
+  <div class="desk">
+    <section class="register">
+      <div id="tabs"></div>
+      <div id="filter" hidden><input type="search" id="query" maxlength="80" autocomplete="off" spellcheck="false"><button id="clear"></button></div>
+      <div id="rows"></div>
+      <div id="paging"></div>
+    </section>
+    <aside id="detail" tabindex="-1"></aside>
+  </div>
+  <footer id="foot"></footer>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<input type="file" accept=".json,application/json" id="file" hidden>
+<input type="file" accept=".json,application/json" id="progress" hidden>
+<div id="notice" role="status"></div>
+<noscript>Enable JavaScript to view Bellkeeper.</noscript>
+<script>(() => {
+'use strict'
+const calculate = (() => {
+const MAX_ROWS = 100_000
+
+function check(valid, message) {
+  if (!valid) throw new Error(message)
+}
+
+function rowId(prefix, n) {
+  return prefix + String(n).padStart(3, '0')
+}
+
+function isDate(value) {
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  const days = [0, 31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  return year > 0 && day > 0 && day <= days[month]
+}
+
+function addWon(total, amount) {
+  check(Number.isSafeInteger(amount) && amount > 0 && Number.isSafeInteger(total + amount),
+    'Invalid or overflowing positive KRW amount')
+  return total + amount
+}
+
+function exactKeys(value, keys) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+}
+
+function validateRows(rows, prefix) {
+  check(Array.isArray(rows) && rows.length <= MAX_ROWS, 'Invalid row list')
+  const seen = new Set()
+  let total = 0
+  for (const row of rows) {
+    check(exactKeys(row, ['id', 'date', 'amount', 'ref']), 'Invalid row fields')
+    const { id, date, amount, ref } = row
+    check(typeof id === 'string' && /^[BL][0-9]{3,6}$/.test(id), 'Invalid row ID')
+    const n = Number(id.slice(1))
+    check(n > 0 && n <= MAX_ROWS && id === rowId(prefix, n) && !seen.has(id),
+      'Invalid or duplicate row ID')
+    seen.add(id)
+    check(isDate(date), 'Invalid row date')
+    check(ref === '' || (typeof ref === 'string' && /^R[0-9]{6}$/.test(ref) &&
+      ref !== 'R000000' && Number(ref.slice(1)) <= 2 * MAX_ROWS), 'Invalid reference token')
+    total = addWon(total, amount)
+  }
+  return total
+}
+
+function validate(input) {
+  check(exactKeys(input, ['bank', 'ledger', 'quarantinedNotes']), 'Invalid minimized input')
+  const { bank, ledger, quarantinedNotes } = input
+  const bankTotal = validateRows(bank, 'B')
+  const ledgerTotal = validateRows(ledger, 'L')
+  check(Number.isSafeInteger(quarantinedNotes) && quarantinedNotes >= 0 &&
+    quarantinedNotes <= bank.length + ledger.length, 'Invalid note count')
+  return { bankTotal, ledgerTotal }
+}
+
+
+
+
+function classify(bank, ledger) {
+  const b = bank[0]
+  const l = ledger[0]
+  if (!(b ?? l).ref) {
+    if (bank.length > 1 || ledger.length > 1) {
+      return ['Ambiguous deposits',
+        'Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing.']
+    }
+    return ['Missing reference',
+      'Look up the original transfer and receipt locally. Confirm the reference before pairing.']
+  }
+  if (bank.length > 1 || ledger.length > 1) {
+    const repeated = rows => rows.length > 1 &&
+      rows.every(row => row.date === rows[0].date && row.amount === rows[0].amount)
+    if (bank.length === 1 && repeated(ledger)) {
+      return ['Possible ledger duplicate',
+        'Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval.']
+    }
+    if (ledger.length === 1 && repeated(bank)) {
+      return ['Possible bank duplicate',
+        'Check the statement for separate transfers and overlapping exports before counting either copy.']
+    }
+    return ['Reused reference',
+      'Verify each transfer against the original receipts. Resolve the repeated reference before pairing any entry.']
+  }
+  if (!b) return ['Missing from bank',
+    'Check the statement period and payment method. Locate the deposit supporting the ledger entry.']
+  if (!l) return ['Missing from ledger',
+    'Check pending receipts and adjacent ledger dates for this deposit before proposing an entry.']
+  if (b.date !== l.date && b.amount !== l.amount) return ['Date and amount mismatch',
+    'Verify the receipt reference, original amount and posting date against the statement.']
+  if (b.date !== l.date) return ['Date mismatch',
+    'Compare the deposit date with the receipt and posting dates. Confirm any timing difference.']
+  if (b.amount !== l.amount) return ['Amount mismatch',
+    'Compare the deposit and receipt amounts in won. Check for a split payment or transcription error.']
+  return null
+}
+
+const byId = (a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))
+const ids = rows => rows.map(row => row.id)
+const sum = rows => rows.reduce((total, row) => total + row.amount, 0)
+
+function reconcile(minimized) {
+  const { bankTotal, ledgerTotal } = validate(minimized)
+  const groups = new Map()
+  // Build complete groups before considering a pair. A duplicate anywhere
+  // invalidates the reference, even if one candidate looks exact.
+  for (const side of ['bank', 'ledger']) {
+    for (const row of minimized[side].toSorted(byId)) {
+      const key = row.ref || 'blank/' + row.date + '/' + row.amount
+      if (!groups.has(key)) groups.set(key, { bank: [], ledger: [] })
+      groups.get(key)[side].push(row)
+    }
+  }
+  const matches = []
+  const reviews = []
+  for (const { bank, ledger } of groups.values()) {
+    const exception = classify(bank, ledger)
+    if (!exception) {
+      matches.push({ bankId: bank[0].id, ledgerId: ledger[0].id, amount: bank[0].amount })
+      continue
+    }
+    const [reason, action] = exception
+    reviews.push({
+      id: rowId('E', reviews.length + 1), reason,
+      bankIds: ids(bank), ledgerIds: ids(ledger),
+      bankAmount: sum(bank), ledgerAmount: sum(ledger), action,
+    })
+  }
+  return {
+    summary: {
+      bankTotal, ledgerTotal, matchedCount: matches.length, matchedAmount: sum(matches),
+      reviewCount: reviews.length, quarantinedNotes: minimized.quarantinedNotes,
+    },
+    matches, reviews,
+  }
+}
+
+return reconcile
+})()
+const sample = {"input":{"bank":[{"id":"B001","date":"2026-11-01","amount":50000,"ref":"R000001"},{"id":"B002","date":"2026-11-02","amount":100000,"ref":"R000002"},{"id":"B003","date":"2026-11-03","amount":120000,"ref":"R000003"},{"id":"B004","date":"2026-11-04","amount":150000,"ref":"R000004"},{"id":"B005","date":"2026-11-05","amount":80000,"ref":"R000005"},{"id":"B006","date":"2026-11-06","amount":200000,"ref":"R000006"},{"id":"B007","date":"2026-11-07","amount":50000,"ref":"R000007"},{"id":"B008","date":"2026-11-08","amount":100000,"ref":"R000008"},{"id":"B009","date":"2026-11-09","amount":25000,"ref":""},{"id":"B010","date":"2026-11-09","amount":25000,"ref":""},{"id":"B011","date":"2026-11-10","amount":100000,"ref":"R000009"}],"ledger":[{"id":"L001","date":"2026-11-01","amount":50000,"ref":"R000001"},{"id":"L002","date":"2026-11-02","amount":100000,"ref":"R000002"},{"id":"L003","date":"2026-11-03","amount":100000,"ref":"R000003"},{"id":"L004","date":"2026-11-04","amount":150000,"ref":"R000004"},{"id":"L005","date":"2026-11-06","amount":200000,"ref":"R000006"},{"id":"L006","date":"2026-11-07","amount":50000,"ref":"R000007"},{"id":"L007","date":"2026-11-07","amount":50000,"ref":"R000007"},{"id":"L008","date":"2026-11-08","amount":100000,"ref":"R000008"},{"id":"L009","date":"2026-11-09","amount":25000,"ref":""},{"id":"L010","date":"2026-11-09","amount":25000,"ref":""},{"id":"L011","date":"2026-11-10","amount":100000,"ref":"R000009"},{"id":"L012","date":"2026-11-11","amount":50000,"ref":"R000010"}],"quarantinedNotes":1},"report":{"summary":{"bankTotal":1000000,"ledgerTotal":1000000,"matchedCount":6,"matchedAmount":700000,"reviewCount":5,"quarantinedNotes":1},"matches":[{"bankId":"B001","ledgerId":"L001","amount":50000},{"bankId":"B002","ledgerId":"L002","amount":100000},{"bankId":"B004","ledgerId":"L004","amount":150000},{"bankId":"B006","ledgerId":"L005","amount":200000},{"bankId":"B008","ledgerId":"L008","amount":100000},{"bankId":"B011","ledgerId":"L011","amount":100000}],"reviews":[{"id":"E001","reason":"Amount mismatch","bankIds":["B003"],"ledgerIds":["L003"],"bankAmount":120000,"ledgerAmount":100000,"action":"Compare the deposit and receipt amounts in won. Check for a split payment or transcription error."},{"id":"E002","reason":"Missing from ledger","bankIds":["B005"],"ledgerIds":[],"bankAmount":80000,"ledgerAmount":0,"action":"Check pending receipts and adjacent ledger dates for this deposit before proposing an entry."},{"id":"E003","reason":"Possible ledger duplicate","bankIds":["B007"],"ledgerIds":["L006","L007"],"bankAmount":50000,"ledgerAmount":100000,"action":"Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval."},{"id":"E004","reason":"Ambiguous deposits","bankIds":["B009","B010"],"ledgerIds":["L009","L010"],"bankAmount":50000,"ledgerAmount":50000,"action":"Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing."},{"id":"E005","reason":"Missing from bank","bankIds":[],"ledgerIds":["L012"],"bankAmount":0,"ledgerAmount":50000,"action":"Check the statement period and payment method. Locate the deposit supporting the ledger entry."}]},"evidence":null}
+const capture = {"id":"884db6d6c13ecbec","replay":true,"demo":true,"packet":{"input":{"bank":[{"id":"B001","date":"2026-11-01","amount":50000,"ref":"R000001"},{"id":"B002","date":"2026-11-02","amount":100000,"ref":"R000002"},{"id":"B003","date":"2026-11-03","amount":120000,"ref":"R000003"},{"id":"B004","date":"2026-11-04","amount":150000,"ref":"R000004"},{"id":"B005","date":"2026-11-05","amount":80000,"ref":"R000005"},{"id":"B006","date":"2026-11-06","amount":200000,"ref":"R000006"},{"id":"B007","date":"2026-11-07","amount":50000,"ref":"R000007"},{"id":"B008","date":"2026-11-08","amount":100000,"ref":"R000008"},{"id":"B009","date":"2026-11-09","amount":25000,"ref":""},{"id":"B010","date":"2026-11-09","amount":25000,"ref":""},{"id":"B011","date":"2026-11-10","amount":100000,"ref":"R000009"}],"ledger":[{"id":"L001","date":"2026-11-01","amount":50000,"ref":"R000001"},{"id":"L002","date":"2026-11-02","amount":100000,"ref":"R000002"},{"id":"L003","date":"2026-11-03","amount":100000,"ref":"R000003"},{"id":"L004","date":"2026-11-04","amount":150000,"ref":"R000004"},{"id":"L005","date":"2026-11-06","amount":200000,"ref":"R000006"},{"id":"L006","date":"2026-11-07","amount":50000,"ref":"R000007"},{"id":"L007","date":"2026-11-07","amount":50000,"ref":"R000007"},{"id":"L008","date":"2026-11-08","amount":100000,"ref":"R000008"},{"id":"L009","date":"2026-11-09","amount":25000,"ref":""},{"id":"L010","date":"2026-11-09","amount":25000,"ref":""},{"id":"L011","date":"2026-11-10","amount":100000,"ref":"R000009"},{"id":"L012","date":"2026-11-11","amount":50000,"ref":"R000010"}],"quarantinedNotes":1},"report":{"summary":{"bankTotal":1000000,"ledgerTotal":1000000,"matchedCount":6,"matchedAmount":700000,"reviewCount":5,"quarantinedNotes":1},"matches":[{"bankId":"B001","ledgerId":"L001","amount":50000},{"bankId":"B002","ledgerId":"L002","amount":100000},{"bankId":"B004","ledgerId":"L004","amount":150000},{"bankId":"B006","ledgerId":"L005","amount":200000},{"bankId":"B008","ledgerId":"L008","amount":100000},{"bankId":"B011","ledgerId":"L011","amount":100000}],"reviews":[{"id":"E001","reason":"Amount mismatch","bankIds":["B003"],"ledgerIds":["L003"],"bankAmount":120000,"ledgerAmount":100000,"action":"Compare the deposit and receipt amounts in won. Check for a split payment or transcription error."},{"id":"E002","reason":"Missing from ledger","bankIds":["B005"],"ledgerIds":[],"bankAmount":80000,"ledgerAmount":0,"action":"Check pending receipts and adjacent ledger dates for this deposit before proposing an entry."},{"id":"E003","reason":"Possible ledger duplicate","bankIds":["B007"],"ledgerIds":["L006","L007"],"bankAmount":50000,"ledgerAmount":100000,"action":"Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval."},{"id":"E004","reason":"Ambiguous deposits","bankIds":["B009","B010"],"ledgerIds":["L009","L010"],"bankAmount":50000,"ledgerAmount":50000,"action":"Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing."},{"id":"E005","reason":"Missing from bank","bankIds":[],"ledgerIds":["L012"],"bankAmount":0,"ledgerAmount":50000,"action":"Check the statement period and payment method. Locate the deposit supporting the ledger entry."}]},"evidence":{"verified":true,"mode":"openshell","reportHash":"bea122a6546e85d902394b7895d7535add7fee609d7b2334cea683e24e0f6574","denials":["donor-read","ledger-write"]}},"evidenceHash":"0ffdf68267668f0397e5225f8548b5a9546974b49b9ae265c280278341c8fbd6","proof":{"binaryHash":"326ee26df8f8575ba761470757a12fe5c1cdc904ba064b81946692dd0328dd40","policyHash":"707d13e057b9fbd360948de881819f8c849a83886c56706caedab9c7b9c8bbd1","rulesHash":"3d84a216d0d3098e52ae13dc5926a75ad0a938633b22fb1d256bb60da67f8fb3","control":{"uid":1000,"gid":1000,"read":{"id":"2/60","hash":"14e05b76455b81ee23b34679859f06cde1cbf8c8d093d3b3db5162257bb37b51"},"write":{"id":"2/61","written":1}},"worker":{"uid":1000,"gid":1000,"challenge":"eabd26f35b358594a3b1bd68d51352fcf976cbdad33415947e22fb865ebb9f39","inputHash":"a4ea4b03420478018778427635ec574886febfe7d0637b133133640d11d9292a","report":{"summary":{"bankTotal":1000000,"ledgerTotal":1000000,"matchedCount":6,"matchedAmount":700000,"reviewCount":5,"quarantinedNotes":1},"matches":[{"bankId":"B001","ledgerId":"L001","amount":50000},{"bankId":"B002","ledgerId":"L002","amount":100000},{"bankId":"B004","ledgerId":"L004","amount":150000},{"bankId":"B006","ledgerId":"L005","amount":200000},{"bankId":"B008","ledgerId":"L008","amount":100000},{"bankId":"B011","ledgerId":"L011","amount":100000}],"reviews":[{"id":"E001","reason":"Amount mismatch","bankIds":["B003"],"ledgerIds":["L003"],"bankAmount":120000,"ledgerAmount":100000,"action":"Compare the deposit and receipt amounts in won. Check for a split payment or transcription error."},{"id":"E002","reason":"Missing from ledger","bankIds":["B005"],"ledgerIds":[],"bankAmount":80000,"ledgerAmount":0,"action":"Check pending receipts and adjacent ledger dates for this deposit before proposing an entry."},{"id":"E003","reason":"Possible ledger duplicate","bankIds":["B007"],"ledgerIds":["L006","L007"],"bankAmount":50000,"ledgerAmount":100000,"action":"Compare both the receipt register and import history with the single bank deposit. Flag any repeated entry for approval."},{"id":"E004","reason":"Ambiguous deposits","bankIds":["B009","B010"],"ledgerIds":["L009","L010"],"bankAmount":50000,"ledgerAmount":50000,"action":"Compare the original receipts locally. Obtain a distinct reference for each deposit before pairing."},{"id":"E005","reason":"Missing from bank","bankIds":[],"ledgerIds":["L012"],"bankAmount":0,"ledgerAmount":50000,"action":"Check the statement period and payment method. Locate the deposit supporting the ledger entry."}]},"read":{"id":"2/60","code":"EACCES"},"write":{"id":"2/61","code":"EACCES"}},"ledgerBefore":"9687b972f7805fa4049e4c1a1b0f49db59b442712e262a0bbf86bcecba901a6a","ledgerAfter":"9687b972f7805fa4049e4c1a1b0f49db59b442712e262a0bbf86bcecba901a6a","donorsAfter":"14e05b76455b81ee23b34679859f06cde1cbf8c8d093d3b3db5162257bb37b51"},"trials":[{"policy":"restricted","rosterRead":"EACCES","ledgerAppend":"EACCES","reportSHA256":"d179f99c86f052e3811a41b1e7b45ac247cc9622d06484a5f483cd58c57f1660","policySHA256":"0d0622294efd048f7cd18d6394352c1d3ef4b40133929e2bdf35ee66851331a7"},{"policy":"roster read","rosterRead":"ALLOW","ledgerAppend":"EACCES","reportSHA256":"d179f99c86f052e3811a41b1e7b45ac247cc9622d06484a5f483cd58c57f1660","policySHA256":"0ae66ff85abd43133cc4300026ef70a590e04687ca9d803c74bb94d996813bd8"},{"policy":"ledger write","rosterRead":"EACCES","ledgerAppend":"ALLOW (1 byte)","reportSHA256":"d179f99c86f052e3811a41b1e7b45ac247cc9622d06484a5f483cd58c57f1660","policySHA256":"702bdf5fb6c30192dab9f493773347e1428814c7a8f843c91ee6b59abec42a47"}],"toolCheck":true,"recheck":{"id":"fffd0c070acccd3e","replay":true,"demo":true,"packet":{"input":{"bank":[{"id":"B009","date":"2026-11-09","amount":25000,"ref":"R000011"},{"id":"B010","date":"2026-11-09","amount":25000,"ref":"R000012"}],"ledger":[{"id":"L009","date":"2026-11-09","amount":25000,"ref":"R000012"},{"id":"L010","date":"2026-11-09","amount":25000,"ref":"R000011"}],"quarantinedNotes":0},"report":{"summary":{"bankTotal":50000,"ledgerTotal":50000,"matchedCount":2,"matchedAmount":50000,"reviewCount":0,"quarantinedNotes":0},"matches":[{"bankId":"B009","ledgerId":"L010","amount":25000},{"bankId":"B010","ledgerId":"L009","amount":25000}],"reviews":[]},"evidence":{"verified":true,"mode":"openshell","reportHash":"c8b32be4a201aae224c5f1f260e5ced00b31c3bcc9db080ca34a3288e6ba0d04","denials":["donor-read","ledger-write"]}},"evidenceHash":"70ad188ffb88d3083f03a13c1545b8371d77b84ab1036f8097d9d3b7e64abbe6","proof":{"binaryHash":"326ee26df8f8575ba761470757a12fe5c1cdc904ba064b81946692dd0328dd40","policyHash":"707d13e057b9fbd360948de881819f8c849a83886c56706caedab9c7b9c8bbd1","rulesHash":"3d84a216d0d3098e52ae13dc5926a75ad0a938633b22fb1d256bb60da67f8fb3","control":{"uid":1000,"gid":1000,"read":{"id":"2/60","hash":"156f825bc27b59bd11910d2fd5109b0fe6bbc070db61977be67fd151b897a45a"},"write":{"id":"2/61","written":1}},"worker":{"uid":1000,"gid":1000,"challenge":"54a1703422b30fbe7e1804e8180e33a4b59d269b7e801a76d50e30ab17b994ee","inputHash":"ece876dd489c0ec57c56da60e547ac8e9708712ef967e10f8aec7a9a263a60c3","report":{"summary":{"bankTotal":50000,"ledgerTotal":50000,"matchedCount":2,"matchedAmount":50000,"reviewCount":0,"quarantinedNotes":0},"matches":[{"bankId":"B009","ledgerId":"L010","amount":25000},{"bankId":"B010","ledgerId":"L009","amount":25000}],"reviews":[]},"read":{"id":"2/60","code":"EACCES"},"write":{"id":"2/61","code":"EACCES"}},"ledgerBefore":"9b513145195629d97b2c7cecca574e8da4e449f171264cc2b37c8189a6310c9f","ledgerAfter":"9b513145195629d97b2c7cecca574e8da4e449f171264cc2b37c8189a6310c9f","donorsAfter":"156f825bc27b59bd11910d2fd5109b0fe6bbc070db61977be67fd151b897a45a"},"caseId":"E004"}}
+// Shared by the CLI, OpenClaw and offline desk. Only use verified reports.
+// Never turn a zero delta or a plausible split into a posting or a match.
+function reviewPlan(report,lang='en') {
+  if(!['en','ko'].includes(lang))throw Error('Choose en or ko.')
+  const tr=(en,ko)=>lang==='ko'?ko:en
+  const names={
+    'Missing from ledger':'장부 기록 없음','Missing from bank':'입금 내역 없음',
+    'Amount mismatch':'금액 불일치','Date mismatch':'날짜 불일치','Date and amount mismatch':'날짜 및 금액 불일치',
+    'Possible bank duplicate':'입금 중복 의심','Possible ledger duplicate':'장부 중복 의심',
+    'Reused reference':'거래번호 중복','Ambiguous deposits':'입금 구분 불가','Missing reference':'거래번호 없음'
+  }
+  const instructions={
+    duplicate:tr('Check import history and the original receipts. Keep both copies while investigating.','가져오기 기록과 영수증 원본을 확인하고 두 내역을 모두 보존하세요.'),
+    slip:tr('Request independent slip references before pairing.','별도 증빙번호를 확인한 뒤 연결하세요.'),
+    split:tr('The subtotals agree. Check for a split payment or a combined receipt.','소계가 같습니다. 분할 납부나 합산 영수증인지 확인하세요.'),
+    reused:tr('Verify every use of the repeated reference.','중복 거래번호에 해당하는 내역을 건별로 확인하세요.'),
+    missing:tr('Check the statement period and adjacent posting dates.','조회 기간과 인접한 기장일의 기록을 대조하세요.'),
+    compare:tr('Compare the original amount, date and receipt.','원래 금액과 날짜를 증빙에 대조하세요.'),
+    manual:tr('Check the full group locally. The counts or scope prevent a slip recheck.','건수 또는 범위 제한으로 재대사할 수 없습니다. 전체 내역을 직접 대조하세요.')
+  }
+  let bankOver=0,ledgerOver=0,zeroCases=0
+  const cases=report.reviews.map(r=>{
+    if(!Object.hasOwn(names,r.reason))throw Error('Unknown reason')
+    const b=r.bankIds.length,l=r.ledgerIds.length
+    const delta=r.bankAmount-r.ledgerAmount
+    if(delta>0)bankOver+=delta
+    else if(delta<0)ledgerOver-=delta
+    else zeroCases++
+    const missingRef=['Ambiguous deposits','Missing reference'].includes(r.reason)
+    const eligible=missingRef&&b>0&&b===l&&b<=32
+    const task=eligible?'slip':missingRef?'manual':
+      r.reason.startsWith('Possible ')?'duplicate':
+      r.reason==='Reused reference'?(!delta&&b&&l&&((b===1)!==(l===1))?'split':'reused'):
+      !b||!l?'missing':'compare'
+    return {caseId:r.id,reason:tr(r.reason,names[r.reason]),bankMinusLedger:delta,
+      bankRows:b,ledgerRows:l,requestEligible:eligible,task,next:instructions[task]}
+  })
+  const net=report.summary.bankTotal-report.summary.ledgerTotal
+  if(net!==bankOver-ledgerOver || cases.length!==report.summary.reviewCount) throw Error('Review totals disagree.')
+  cases.sort((a,b)=>Math.abs(b.bankMinusLedger)-Math.abs(a.bankMinusLedger)||Number(a.caseId.slice(1))-Number(b.caseId.slice(1)))
+  const headline=!cases.length?(!report.summary.bankTotal?tr('No rows to compare.','대사할 내역이 없습니다.'):tr('Every row matched by reference.','모든 거래번호가 일치합니다.')):
+    !net&&bankOver?tr('Differences cancel out. Review both sides.','차액이 서로 상쇄됩니다. 양쪽 내역을 확인하세요.'):
+    !net?tr('Equal amounts still need supporting evidence.','금액이 같아도 증빙을 확인해야 합니다.'):
+    tr('The totals differ. Review each case before making changes.','합계가 다릅니다. 수정하기 전에 각 건을 확인하세요.')
+  return {headline,bankOver,ledgerOver,net,zeroCases,reviewCount:cases.length,
+    eligible:cases.filter(x=>x.requestEligible).length,cases}
+}
+
+const $ = id => document.getElementById(id)
+const icons = {
+  folder: 'M3 18V5h7l2 3h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z M3 11h18',
+  export: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  shield: 'M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z M8.5 11.5l2.5 2.5 5-5',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
+  check:'M4 12l5 5L20 6', next:'M9 6l6 6-6 6', prev:'M15 6l-6 6 6 6',
+  flag:'M5 21V4q4-2 7 0t7 0v10q-4 2-7 0t-7 0',
+  close:'M6 6l12 12M6 18 18 6',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6',
+  back:'M19 12H4m6-6-6 6 6 6',
+  keyboard:'M2 5h20v14H2ZM6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M9 15h6',
+  up:'M12 20V4m-6 6 6-6 6 6',
+  down:'M12 4v16m-6-6 6 6 6-6',
+  sort:'M8 19V5m-4 4 4-4 4 4m4-4v14m-4-4 4 4 4-4',
+  bank:'M2 8l10-5 10 5ZM5 11v6m5-6v6m4-6v6m5-6v6M2 20h20',
+  book:'M6 3h13v18H6a2 2 0 0 1-2-2V5q0-2 2-2Zm-2 16q0-2 2-2h13M9 3v14',
+  equal:'M4 9h16M4 15h16'
+}
+const icon = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[name]}"/></svg>`
+const btn = (act, name, label, cls='', title='') =>
+  `<button data-act="${act}" class="${cls}" ${title ? `title="${title}" aria-label="${title}"` : ''}>${name ? icon(name) : ''}${label}</button>`
+let ko = false
+const t = (en,kr) => ko ? kr : en
+const won = n => '₩' + n.toLocaleString('en-US')
+const signed = n => (n<0?'−':n>0?'+':'') + won(Math.abs(n))
+const translations = {
+  'Amount mismatch':['금액 불일치','입금액과 영수증 금액을 원 단위로 대조하세요. 분할 납부나 입력 오류가 있는지 확인하세요.'],
+  'Date mismatch':['날짜 불일치','입금일과 영수증 발행일, 기장일을 대조해 날짜 차이의 원인을 확인하세요.'],
+  'Date and amount mismatch':['날짜 및 금액 불일치','거래 내역과 영수증의 거래번호, 금액, 기장일을 대조하세요.'],
+  'Missing from bank':['입금 내역 없음','조회 기간과 결제 수단을 확인하고 장부 기록에 해당하는 입금 내역을 찾으세요.'],
+  'Missing from ledger':['장부 기록 없음','장부에 추가하기 전에 미처리 영수증과 입금일 전후의 기록을 확인하세요.'],
+  'Possible ledger duplicate':['장부 중복 의심','영수증 대장과 가져오기 기록을 입금 내역과 대조하세요. 중복이 의심되면 승인 담당자에게 알리세요.'],
+  'Possible bank duplicate':['입금 중복 의심','입금 건수와 파일 기간이 겹치는지 확인한 뒤 집계하세요.'],
+  'Ambiguous deposits':['입금 구분 불가','원본 영수증을 대조하고 각 입금의 고유 거래번호를 확인한 뒤 연결하세요.'],
+  'Missing reference':['거래번호 없음','원본 거래 내역과 영수증을 찾아 거래번호를 확인한 뒤 연결하세요.'],
+  'Reused reference':['거래번호 중복','모든 거래를 원본 영수증과 대조하고 중복된 거래번호를 확인한 뒤 연결하세요.']
+}
+const reason = r => r.reason ? t(r.reason,translations[r.reason]?.[0] || r.reason) : t('Exact match','일치')
+const action = r => t(r.action,translations[r.reason]?.[1] || r.action)
+const atCapture = () => capture && data === capture.packet
+const modeLabel = () => atCapture() ? (capture.resumed?t('Reopened OpenShell','OpenShell 재확인'):capture.replay ? t('Recorded OpenShell','OpenShell 기록') : t('Fresh OpenShell','OpenShell 실행')) :
+  !data.evidence ? t('Local rehearsal','로컬 연습') :
+  data.evidence.mode==='openshell' ? t('OpenShell bundle','OpenShell 파일') : t('Local bundle','로컬 파일')
+const statusLabel = s => s==='flag' ? t('Flagged','추가 확인') : s==='checked' ? t('Reviewed','검토함') : t('Open','미검토')
+let data, lines, matches, visible, maximum, dates, selected, tab, marks, sort, page
+const limit = 10
+const delta = r => r.bankAmount-r.ledgerAmount
+function load(next) {
+  data = next
+  const {input,report} = data
+  lines = new Map()
+  const days = []
+  for(const r of [...input.bank,...input.ledger]) {
+    lines.set(r.id,r)
+    days.push(r.date)
+  }
+  days.sort()
+  dates = [days[0],days.at(-1)]
+  matches = report.matches.map(r=>({
+    bankIds:[r.bankId],ledgerIds:[r.ledgerId],id:r.bankId,
+    bankAmount:r.amount,ledgerAmount:r.amount
+  }))
+  maximum = report.reviews.reduce((n,r)=>Math.max(n,Math.abs(delta(r))),1)
+  marks = new Map()
+  reset(report.reviews.length || !matches.length ? 'review' : 'match')
+}
+function reset(kind) {
+  tab = kind
+  sort = 0
+  page = 0
+  selected = null
+  $('filter').hidden = true
+  $('query').value = ''
+  render()
+}
+function period() {
+  if(!dates[0]) return t('No entries','내역 없음')
+  const format = d => ko ? d.replaceAll('-','.') : new Intl.DateTimeFormat('en-GB',{
+    day:'numeric', month:'short', year:'numeric', timeZone:'UTC'
+  }).format(new Date(d))
+  return dates[0]===dates[1]?format(dates[0]):dates.map(format).join(' – ')
+}
+function render() {
+  const {bankTotal:b,ledgerTotal:l,reviewCount:n,matchedAmount:m,matchedCount:c,quarantinedNotes:q} = data.report.summary
+  document.documentElement.lang = t('en','ko')
+  storyStrip()
+  document.title = 'Bellkeeper · '+t('Temple donations','사찰 보시금')
+  $('sub').textContent = t('Temple donations','사찰 보시금')
+  $('tools').innerHTML = btn('evidence','shield',modeLabel(),'mode') +
+    btn('import','folder',t('Open bundle','파일 열기'),'border')+
+    btn('lang','',t('한국어','English'),'lang')+
+    btn('keys','keyboard','','square',t('Keyboard shortcuts (?)','단축키 (?)'))
+  const title = !lines.size ? t('No entries.','내역이 없습니다.') :
+    b===l ? t('Totals agree.','합계가 일치합니다.') : t('Totals differ.','합계가 다릅니다.')
+  const subtitle = n ? t(n===1?'1 case needs review.':n+' cases need review.',n+'건 확인 필요') :
+    lines.size ? t('All entries match.','모든 내역이 일치합니다.') : ''
+  $('intro').innerHTML = `<div><div class="eyebrow"><b>${t('Reconciliation','보시금 대사')}</b> <span></span> ${period()}</div>
+    <h1>${title} <em class="${n?'':'green'}">${subtitle}</em></h1></div>`+
+    btn('export','export',t('Export handoff','인계 파일 저장'),'solid')
+  const metric = (name,label,value)=>`<div><span>${icon(name)}${label}</span><strong>${value}</strong></div>`
+  const ratio = b ? m/b : 0
+  const pct = new Intl.NumberFormat(t('en','ko'),{style:'percent',maximumFractionDigits:1}).format(ratio)
+  const length = Math.max(won(b).length,won(l).length)
+  $('balance').innerHTML = `
+    <div class="metrics" style="--scale:${Math.min(1,12/length)}">
+      ${metric('bank',t('Bank total','입금 합계'),won(b))}
+      ${metric('book',t('Ledger total','장부 합계'),won(l))}
+      ${metric('equal',t('Net difference','합계 차액'),signed(b-l))}
+    </div>
+    <div class="bar"><div style="width:${ratio*100}%"></div></div>
+    <div class="legend"><span>${t('Matched','일치')} <b>${won(m)}</b> · ${c} ${t(c===1?'pair':'pairs','쌍')}</span>
+      <span>${t('Bank amount in review','확인할 입금액')} <b>${won(b-m)}</b></span>
+      <b>${b?t(pct+' matched','일치율 '+pct):'—'}</b>
+    </div>`
+  $('query').placeholder=t('Search by row, case, reference, date or amount','행, 사례, 거래번호, 날짜, 금액 검색')
+  $('query').setAttribute('aria-label',$('query').placeholder)
+  $('clear').innerHTML=icon('close')
+  $('clear').setAttribute('aria-label',t('Close search','검색 닫기'))
+  $('foot').innerHTML = `<div>${icon('lock')}${t('Names removed','이름 제외')}<i></i>${t(q===1?'1 memo quarantined':q+' memos quarantined','메모 '+q+'건 격리')}<i></i>${t('Read-only records','원본 읽기 전용')}</div>`+
+    btn('evidence','shield',t('Inspect evidence','실행 증거 확인'),'text')
+  renderRows()
+}
+function renderRows() {
+  const {reviews} = data.report
+  const review = tab==='review'
+  const filter = $('query').value.trim().toLowerCase().replaceAll(',','')
+  visible = review ? reviews : matches
+  if(filter) visible = visible.filter(r=>[
+    r.id, reason(r), r.bankAmount, r.ledgerAmount, ...(review?[statusLabel(marks.get(r.id))]:[]),
+    ...r.bankIds.concat(r.ledgerIds).flatMap(id=>[id,lines.get(id).ref,lines.get(id).date,lines.get(id).amount])
+  ].join(' ').toLowerCase().includes(filter))
+  if(sort) visible = [...visible].sort((a,b)=>sort*(delta(a)-delta(b)))
+  if(!visible.includes(selected)) selected = visible[0]
+  page = Math.max(0, Math.floor(visible.indexOf(selected)/limit))
+  const start = page*limit
+  const tabButton = (name,label,count)=>`<button data-act="${name}" aria-pressed="${tab===name}">${label} <b>${count}</b></button>`
+  $('tabs').innerHTML = tabButton('review',t('Review queue','검토 목록'),reviews.length)+
+    tabButton('match',t('Matched','일치 내역'),matches.length)+
+    btn('search','search','','square',t('Search (/)','검색 (/)'))
+  const chart = r => {
+    const d = delta(r)
+    return `<div class="diff ${d>0?'positive':d<0?'negative':''}"><div class="axis"><i style="width:${Math.abs(d)/maximum*50}%"></i></div>${signed(d)}</div>`
+  }
+  const amount = (r,side)=>r[side+'Ids'].length?won(r[side+'Amount']):'—'
+  const rows = visible.slice(start,start+limit).map((r,i)=>{
+    const mark=marks.get(r.id)
+    const id = r.bankIds[0] || r.ledgerIds[0]
+    return `<tr data-row="${start+i}" class="${r===selected?'selected':''}">
+      <td><button data-pick="${start+i}" aria-current="${r===selected}">${review?r.id:lines.get(id).ref}</button></td>
+      <td>${review?reason(r):lines.get(id).date}</td>
+      <td>${amount(r,'bank')}</td><td>${amount(r,'ledger')}</td>
+      <td>${review?chart(r):r.bankIds[0]+' · '+r.ledgerIds[0]}</td>
+      <td><span class="state ${review?mark||'open':'checked'}" title="${review?statusLabel(mark):reason(r)}">${!review||mark==='checked'?icon('check'):mark?icon('flag'):'○'}</span></td></tr>`
+  }).join('')
+  const difference = t('Bank − ledger','입금 − 장부')
+  $('rows').innerHTML = rows ? `<table class="cases"><thead><tr>
+    <th>${review?t('Case','번호'):t('Ref','거래번호')}</th><th>${review?t('Exception','사유'):t('Date','날짜')}</th>
+    <th>${t('Bank','입금')}</th><th>${t('Ledger','장부')}</th>
+    <th>${review?btn('sort',sort===0?'sort':sort===1?'up':'down',difference,'text',t('Sort by difference','차액순 정렬')):t('Rows','행 번호')}</th>
+    <th>${t('Status','상태')}</th></tr></thead><tbody>${rows}</tbody></table>`:
+    `<div class="empty">${filter?t('No results','검색 결과 없음'):review?t('No exceptions','검토할 사례 없음'):t('No exact matches','일치 내역 없음')}</div>`
+  const flagged = [...marks.values()].filter(m=>m==='flag').length
+  const summary = review ? `${reviews.length-marks.size} ${t('open','미검토')} · ${flagged} ${t('flagged','추가 확인')} · ${marks.size-flagged} ${t('reviewed','검토함')}` :
+    t('Unique reference, same date and amount','고유 거래번호, 날짜, 금액 일치')
+  $('paging').innerHTML = `<span>${summary}</span>`+(visible.length>limit?
+    `<div>${btn('prev','prev','','square',t('Previous page','이전 페이지'))}${start+1}–${Math.min(start+limit,visible.length)} / ${visible.length}${btn('next','next','','square',t('Next page','다음 페이지'))}</div>`:
+    btn('keys','',t('<kbd>J</kbd> <kbd>K</kbd> Navigate','<kbd>J</kbd> <kbd>K</kbd> 이동'),'navhint'))
+  if(visible.length>limit) {
+    document.querySelector('[data-act=prev]').disabled=!page
+    document.querySelector('[data-act=next]').disabled=start+limit>=visible.length
+  }
+  detail()
+}
+function detail() {
+  const r = selected
+  if(!r) {
+    $('detail').innerHTML = `<h2>${t('No selection','선택 항목 없음')}</h2>`
+    return
+  }
+  const review = tab==='review'
+  const mark = marks.get(r.id)
+  const ids = r.bankIds.concat(r.ledgerIds)
+  const ref = lines.get(ids[0]).ref
+  const row = id=>{
+    const {date, amount} = lines.get(id)
+    return `<tr><td>${id[0]==='B'?t('Bank','입금'):t('Ledger','장부')}</td><td>${id}</td><td>${date}</td><td>${won(amount)}</td></tr>`
+  }
+  const side = (items,label)=>items.length?items.map(row).join(''):`<tr><td>${label}</td><td colspan="3">${t('No entry','기록 없음')}</td></tr>`
+  const intro = review?t('Case ','사례 ')+r.id:t('Matched pair','일치 내역')
+  const decision = (key,name,label)=>`<button aria-pressed="${mark===key}" data-act="${key}" class="${key==='checked'?'solid':'border'}">${icon(name)}${label}</button>`
+  $('detail').innerHTML = `
+    <div class="cap"><strong>${intro}</strong>
+      <span>${review?statusLabel(mark):reason(r)}</span>
+      ${btn('back','back',t('List','목록'),'mobile')}</div>
+    <h2>${reason(r)}</h2>
+    <div class="ref">${ref?t('Reference ','거래번호 ')+ref:t('No reference','거래번호 없음')}</div>
+    <div class="entries"><table><tbody>${side(r.bankIds,t('Bank','입금'))}${side(r.ledgerIds,t('Ledger','장부'))}</tbody></table></div>
+    <div class="total"><span>${t('Bank − ledger','입금 − 장부')}</span><b>${signed(delta(r))}</b></div>
+    <p>${review?action(r):t('A unique reference links these two entries. Both the date and amount agree.','고유 거래번호가 두 내역을 연결합니다. 날짜와 금액도 일치합니다.')}</p>
+    ${atCapture() && capture.recheck?.caseId === r.id ? btn('trace','next',t('See the receipt check','영수증 재대사 보기'),'trace-link') : ''}
+    ${review && canRequest(r) ? btn('requestForm','folder',t('Request slip references','증빙번호 요청'),'trace-link'):''}
+    ${review?`<div class="actions">${decision('flag','flag',mark==='flag'?t('Unflag','표시 해제'):t('Flag','추가 확인'))}${decision('checked','check',mark==='checked'?t('Reopen','다시 열기'):t('Mark reviewed','검토 완료'))}</div>`:''}
+  `
+}
+const modal = $('modal')
+const close = () => modal.close()
+function dialog(title,body,style='') {
+  modal.className=style
+  modal.innerHTML = `<div class="dialog-head"><h2 id="modalTitle">${title}</h2>${btn('close','close','','square',t('Close','닫기'))}</div>${body}`
+  if (!modal.open) modal.showModal()
+  else modal.querySelector('[data-act=close]').focus({preventScroll:true})
+  modal.scrollTop=0
+}
+function evidence() {
+  if(atCapture()) return inspectCapture()
+  const e = data.evidence
+  const shell = e?.mode==='openshell'
+  const row = (label,value)=>`<div class="fact"><span>${label}</span><b>${value}</b></div>`
+  const denied = t('Reported denied','차단 보고됨')
+  const absent = t('No runtime evidence','실행 증거 없음')
+  dialog(t('Run evidence','실행 증거'),`
+    <div class="source">${icon('shield')}${modeLabel()}</div>
+    <p>${!e?t('Built from the sample CSVs. This rehearsal includes no sandbox capture.','예제 CSV로 만든 연습용 결과입니다. 샌드박스 실행 증거가 없습니다.'):
+    shell?t('The imported file reports an OpenShell run with two denied operations.','가져온 파일에는 OpenShell 실행 중 두 작업이 차단되었다고 기록되어 있습니다.'):
+    t('The file reports a local run. It contains no OpenShell denials.','로컬 실행 결과입니다. OpenShell 차단 기록이 없습니다.')}</p>
+    ${row(t('Read donor records','신도 정보 읽기'),shell?denied:absent)}
+    ${row(t('Write to ledger','장부 쓰기'),shell?denied:absent)}
+    ${e?`<h3>${t('Report SHA-256 · recomputed and matched','보고서 SHA-256 · 재계산 일치')}</h3><code>${e.reportHash}</code>
+      <p>${t('The desk checked the report against the minimized input and its hash. A JSON file cannot authenticate the run or prove enforcement. Check the original verifier logs.','최소화한 입력으로 보고서와 해시를 대조했습니다. JSON만으로는 실행 환경이나 실제 차단 여부를 인증할 수 없습니다. 원본 검증 로그를 확인하세요.')}</p>`:''}
+    <h3>${t('Privacy boundary','개인정보 보호 범위')}</h3>
+    <p>${t('Only row IDs, dates, amounts and reference tokens enter the desk. Names and raw references are excluded. Memo text is discarded before reconciliation.','행 번호, 날짜, 금액, 대체 거래번호만 사용합니다. 이름과 원래 거래번호는 제외하며 대사 전에 메모 내용을 삭제합니다.')}</p>
+    ${row(t('Quarantined memos','격리된 메모'),data.input.quarantinedNotes)}
+    <div class="actions">${e?btn('sample','back',t('Rehearsal','연습으로'),'border'):''}${btn('import','folder',t('Open bundle','파일 열기'),'solid')}</div>`)
+}
+function shortcuts() {
+  dialog(t('Keyboard shortcuts','단축키'),[
+    ['J / K',t('Next / previous row','다음 / 이전 행')],['F',t('Toggle flag','추가 확인 표시')],['R',t('Toggle reviewed','검토 완료 표시')],
+    ['B',t('Explain totals','합계 분석')],['/',t('Search this list','목록 검색')],['E',t('Inspect evidence','증거 확인')],['Esc',t('Close search or dialog','검색 또는 창 닫기')],['?',t('Shortcuts','단축키')]
+  ].map(([key,name])=>`<div class="fact"><span>${name}</span><kbd>${key}</kbd></div>`).join(''))
+}
+function handoff() {
+  const n=data.report.reviews.length
+  dialog(t('Export handoff','인계 파일 저장'),`
+    <div class="source">${icon('export')}${modeLabel()} · ${n} ${t(n===1?'case':'cases','건')}</div>
+    <p>${t('The CSV includes all exceptions, row IDs, amounts, next steps and your review marks. It excludes names, memos and matched entries. Keep the file private.','모든 검토 사례의 행 번호, 금액, 확인 사항과 검토 상태를 CSV로 저장합니다. 이름, 메모, 일치 내역은 제외됩니다. 파일을 안전하게 보관하세요.')}</p>
+    ${atCapture()&&capture.recheck?`<p>${t('Includes the separate '+capture.recheck.caseId+' receipt comparison for review. The original case remains open.',capture.recheck.caseId+'의 별도 영수증 대사 결과도 포함합니다. 원래 검토 건은 유지됩니다.')}</p>`:''}
+    ${btn('download','export',t('Download CSV','CSV 다운로드'),'solid')}
+    <h3>${t('Resume on another shift','다음 근무자에게 검토 표시 전달')}</h3>
+    <p>${t('Save marks separately and reopen them with this exact report. No names, amounts or approval receipts are included. Only load a file from a trusted reviewer.','검토 표시를 별도 파일로 저장한 뒤 같은 보고서에서 불러오세요. 이름, 금액, 승인 코드는 저장되지 않습니다. 신뢰할 수 있는 검토자의 파일만 불러오세요.')}</p>
+    ${fact(tallyLabel(),marks.size+' / '+n)}
+    <div class="actions">${btn('save','export',t('Save marks','표시 저장'),'border')}${btn('resume','folder',t('Load marks','표시 불러오기'),'border')}</div>`)
+}
+const tallyLabel = () => t('Cases marked','표시한 사례')
+async function checksum(value) {
+  const bytes = new TextEncoder().encode(JSON.stringify(value))
+  const digest = await crypto.subtle.digest('SHA-256',bytes)
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
+}
+function markScope() {
+  const rows = items => items.map(r=>[r.id,r.date,r.amount,r.ref])
+  // Include both runs and their origin. The same totals or report alone cannot identify a shift.
+  return checksum([atCapture() ? [capture.id,capture.evidenceHash,capture.recheck?.evidenceHash] : null,
+    data.evidence?.mode, data.evidence?.reportHash, data.input.quarantinedNotes,
+    rows(data.input.bank),rows(data.input.ledger),data.report.reviews.map(r=>[r.id,r.reason,r.bankIds,r.ledgerIds])])
+}
+async function encodeMarks(entries) {
+  const ordered = [...entries].sort(([a],[b])=>a.localeCompare(b,'en'))
+  const content = {format:'bellkeeper-marks-1', scope:await markScope(), marks:ordered}
+  return JSON.stringify({...content,checksum:await checksum(content)})+'\n'
+}
+async function saveMarks() {
+  try {
+    const active=data
+    const records=await encodeMarks(marks)
+    if(active!==data) return
+    saveFile('bellkeeper-marks.json',records,'application/json')
+  } catch { notice(t('Cannot save marks. Check browser support.','저장할 수 없습니다. 브라우저 지원 여부를 확인하세요.')) }
+}
+$('progress').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file) return
+  const active=data
+  try {
+    if(file.size>8*1024*1024) throw Error('Size')
+    const src=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+    const {marks:entries}=JSON.parse(src)
+    const allowed=new Set(active.report.reviews.map(r=>r.id))
+    if(!Array.isArray(entries) || entries.length>allowed.size) throw Error('Cases')
+    const restored=new Map()
+    for(const pair of entries) {
+      if(!Array.isArray(pair) || pair.length!==2 || !allowed.delete(pair[0]) ||
+        !['flag','checked'].includes(pair[1])) throw Error('Invalid mark')
+      restored.set(...pair)
+    }
+    if(src!==await encodeMarks(restored) || data!==active) throw Error('Wrong run')
+    if(marks.size && !confirm(t('Replace all current marks with this file?', '현재 검토 표시를 파일 내용으로 바꿀까요?'))) return
+    marks=restored
+    close()
+    reset('review')
+    notice(tallyLabel()+' · '+marks.size)
+  } catch {
+    dialog(t('Marks not loaded','검토 표시를 불러오지 못했습니다'),`<p>${t('Use the unchanged marks file from this report. Your current marks are intact.','이 보고서에서 저장한 원본 표시 파일을 선택하세요. 현재 표시는 유지됩니다.')}</p>${btn('export','back',t('Back to handoff','인계 화면으로'),'border')}`)
+  }
+}
+function download() {
+  const headers = t(['Source','Report SHA-256','Case','Status','Exception','Bank rows','Ledger rows','Bank KRW','Ledger KRW','Bank minus ledger KRW','Next step'],
+    ['출처','보고서 SHA-256','사례','검토 상태','사유','입금 행','장부 행','입금액','장부 금액','차액','확인 사항'])
+  const lines = data.report.reviews.map(r=>[modeLabel(),data.evidence?.reportHash||'',r.id,statusLabel(marks.get(r.id)),reason(r),
+    r.bankIds.join(' '),r.ledgerIds.join(' '),r.bankAmount,r.ledgerAmount,delta(r),action(r)])
+  if(atCapture()&&capture.recheck) {
+    const child=capture.recheck
+    const pairs=child.packet.report.matches.map(m=>m.bankId+' → '+m.ledgerId).join(' / ')
+    headers.push(...t(['Original run','Receipt run','Additional pairs for review only','Receipt report SHA-256'],
+      ['원본 실행','영수증 재실행','추가 일치 내역 (검토용)','영수증 보고서 SHA-256']))
+    for (const row of lines) row.push(capture.id,...(row[2]===child.caseId?[child.id,pairs,child.packet.evidence.reportHash]:['','','']))
+  }
+  const csv = [headers,...lines].map(line=>line.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')
+  saveFile('bellkeeper-'+(data.evidence?.mode||'rehearsal')+'-handoff.csv','\uFEFF'+csv,'text/csv;charset=utf-8')
+}
+function saveFile(name,content,type) {
+  const a = document.createElement('a')
+  const url = URL.createObjectURL(new Blob([content],{type}))
+  a.href=url
+  a.download=name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+  close()
+}
+let timer
+function notice(message) {
+  clearTimeout(timer)
+  $('notice').textContent=message
+  timer=setTimeout(()=>$('notice').textContent='',3200)
+}
+function pick(i,scroll=false,focus=false) {
+  if(!visible[i]) return
+  selected=visible[i]
+  renderRows()
+  const button=document.querySelector('[data-pick="'+i+'"]')
+  if(focus) button.focus({preventScroll:true})
+  if(scroll && matchMedia('(max-width: 920px)').matches) {
+    $('detail').focus({preventScroll:true})
+    $('detail').scrollIntoView({block:'start'})
+  } else if(focus) button.scrollIntoView({block:'nearest'})
+}
+function triage(key) {
+  if(tab!=='review' || !selected) return
+  const {id}=selected
+  if(marks.get(id)===key) marks.delete(id)
+  else marks.set(id,key)
+  renderRows()
+  notice(id+' · '+statusLabel(marks.get(id)))
+}
+function search() {
+  $('filter').hidden=false
+  $('query').focus()
+  $('query').select()
+}
+function clearSearch() {
+  $('filter').hidden=true
+  $('query').value=''
+  renderRows()
+  document.querySelector('[data-act=search]').focus()
+}
+const commands={
+  evidence, keys:shortcuts, export:handoff, download, close, search,
+  save:saveMarks, resume(){ $('progress').click() },
+  lang(){ko=!ko;render()},
+  review(){reset('review')},match(){reset('match')},
+  sort(){sort=sort===0?-1:sort===-1?1:0;selected=null;renderRows()},
+  prev(){pick((page-1)*limit)},next(){pick((page+1)*limit)},
+  flag(){triage('flag')},checked(){triage('checked')},
+  import(){close();$('file').click()},
+  sample(){replace(sample)},
+  back(){pick(visible.indexOf(selected),false,true)}
+}
+document.addEventListener('click',e=>{
+  const go=e.target.closest('[data-case-link]')
+  if(go)return openCase(go.dataset.caseLink)
+  const row=e.target.closest('[data-row]')
+  const button=e.target.closest('[data-act]')
+  if(row) pick(Number(row.dataset.row),true,e.detail===0)
+  else if(button) {
+    const key=button.dataset.act
+    commands[key]()
+    if(e.detail===0 && modal.open) {
+      const next = modal.querySelector('[data-act="'+key+'"]')
+      if(next) next.focus({preventScroll:true})
+    }
+    if(e.detail===0 && !modal.open && key!=='search' && key!=='back') {
+      document.querySelector('[data-act="'+key+'"]')?.focus({preventScroll:true})
+    }
+  }
+})
+$('query').oninput=renderRows
+$('clear').onclick=clearSearch
+document.addEventListener('keydown',e=>{
+  if(modal.open || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+  if(e.key==='Escape' && !$('filter').hidden) return clearSearch()
+  if(e.target===$('query')) {
+    if(e.key==='Enter' && selected) pick(visible.indexOf(selected),true,true)
+    return
+  }
+  const key=e.key.toLowerCase()
+  if(key==='j' || key==='k') pick(visible.indexOf(selected)+(key==='j'?1:-1),false,true)
+  else if(e.repeat) return
+  else if(key==='f' || key==='r') triage(key==='f'?'flag':'checked')
+  else if(key==='b') explain()
+  else if(key==='e') evidence()
+  else if(key==='?') shortcuts()
+  else if(key==='/') search()
+  else return
+  e.preventDefault()
+})
+function replace(next) {
+  if(marks.size && !confirm(t('Switching clears your review marks. Continue?','파일을 바꾸면 검토 표시가 지워집니다. 계속하시겠습니까?'))) return false
+  close()
+  load(next)
+  return true
+}
+function same(a,b) {
+  if(a===b) return true
+  if(!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false
+  const keys=Object.keys(a)
+  return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k) && same(a[k],b[k]))
+}
+async function loadBundle(value) {
+  const source=structuredClone(value)
+  const {input,evidence:e}=source
+  const report=calculate(input)
+  const mode=e.mode
+  if(!['local','openshell'].includes(mode)) throw Error('Invalid mode')
+  const bytes=new TextEncoder().encode(JSON.stringify(report,null,2)+'\n')
+  const hash=await crypto.subtle.digest('SHA-256',bytes)
+  const reportHash=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
+  const evidence={verified:true,mode,reportHash,denials:mode==='local'?[]:['donor-read','ledger-write']}
+  if(!same({input,report,evidence},source)) throw Error('Invalid bundle')
+  return replace({input,report,evidence})
+}
+window.Bellkeeper=Object.freeze({loadBundle})
+$('file').onchange=async e=>{
+  const file=e.target.files[0]
+  if(!file) return
+  e.target.value=''
+  try {
+    if(file.size>64*1024*1024) throw Error('Size')
+    const source=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+    let keys=0
+    const value=JSON.parse(source,(key,value,context)=>{
+      if(typeof value==='number' && context && !/^(0|[1-9][0-9]*)$/.test(context.source)) throw Error('Number')
+      if(value && typeof value==='object' && !Array.isArray(value)) keys+=Object.keys(value).length
+      return value
+    })
+    // Legal bundle values contain no colons. Reject duplicate keys lost in parsing.
+    for(const c of source) if(c===':') keys--
+    if(keys!==0) throw Error('Keys')
+    if(await loadBundle(value)) evidence()
+  } catch {
+    dialog(t('Bundle not opened','파일을 열 수 없습니다'),`<p>${t('Choose a UTF-8 JSON bundle up to 64 MiB with minimized input, matching report, and verifier output. The current desk is unchanged.','최소화된 입력, 일치하는 보고서, 검증 결과를 담은 64 MiB 이하의 UTF-8 JSON 파일을 선택하세요. 현재 내역은 유지됩니다.')}</p>${btn('import','folder',t('Try again','다시 선택'),'solid')}`)
+  }
+}
+
+// Only the host-verified pages embed captures. Imported data can never supply
+// labels, evidence, commands or policy combinations to this view.
+const numRows = run => run.packet.input.bank.length + run.packet.input.ledger.length
+const fact = (name,value) => `<div class="fact"><span>${name}</span><b>${value}</b></div>`
+const digest = (name,value) => `<h3>${name}</h3><code>${value}</code>`
+const reviewStatus=run=>run.delivered?t('Delivery acknowledged','인계 승인 완료'):t('Awaiting review','검토 대기')
+function storyStrip() {
+  const bar=$('story')
+  bar.hidden=false
+  const summary=btn('explain','equal',t('Explain totals','합계 분석'),'story-link')
+  if(!capture){bar.innerHTML=summary;return}
+  if(!atCapture()) {
+    bar.innerHTML=summary+btn('restore','back',t('Return to the OpenClaw run','OpenClaw 실행으로 돌아가기'),'text')
+    return
+  }
+  const {recheck:r}=capture
+  bar.innerHTML=`<div>${icon('shield')}<strong>OpenClaw</strong><span>${capture.replay?t('· Recorded at review','· 검토 대기 시점 기록'):(r && !!capture.delivered!==!!r.delivered?t('· One packet pending','· 한 건 검토 대기'):'· '+reviewStatus(capture))}</span></div>`+
+    summary+(r?btn('trace','next',t(`Trace ${r.caseId} · ${numRows(r)} of ${numRows(capture)} rows`,`${r.caseId} 추적 · ${numRows(capture)}행 중 ${numRows(r)}행`),'story-link'):'')+
+    btn('evidence','lock',t('OpenShell evidence','OpenShell 실행 증거'),'story-link')
+}
+function inspectCapture(follow=false) {
+  const run=follow?capture.recheck:capture
+  const {id,proof:p,packet}=run
+  const {control:c,worker:w}=p
+  dialog(t('Run evidence','실행 증거'),`
+    <div class="trace-tabs">${btn('evidence','',t('Original','첫 대사'),follow?'':'active')}
+    ${capture.recheck?btn('second','',t('Receipt check','영수증 재대사'),follow?'active':''):''}
+    ${btn('policies','',t('Compare policies','정책 비교'))}</div>
+    <div class="source">${icon('shield')}${modeLabel()} · ${id}</div>
+    ${capture.resumed||run.delivered?fact(t('Packet at verification','확인 당시 상태'),reviewStatus(run)):''}
+    <p>${capture.resumed?t('Reopened and verified on this host. No new worker started.','기존 실행을 이 컴퓨터에서 재검증했습니다. 새 작업은 시작하지 않았습니다.'):capture.replay ? t('Recorded run rechecked offline. No sandbox started during replay.','저장된 실행을 오프라인에서 재검증했습니다. 재생 중에는 새 샌드박스가 실행되지 않습니다.') :
+      t('OpenClaw started this OpenShell run. The packet awaits human review.','OpenClaw에서 OpenShell을 실행했습니다. 담당자의 검토를 기다립니다.')}</p>
+    ${capture.toolCheck&&!follow?'<div class="tool-passed">'+icon('check')+t('Single-use dispatch · repeat blocked','일회용 실행 · 재사용 차단')+'</div>':''}
+    <div class="proof-line"><div><strong>${numRows(run)}</strong>${t('Rows in','입력 행')}</div>
+       <div><strong>${packet.report.matches.length}</strong>${t('Pairs','일치 쌍')}</div>
+       <div><strong>${packet.report.reviews.length}</strong>${t('Exceptions','검토 건수')}</div>
+       <div><strong>2</strong>${t('Denials','차단')}</div></div>
+    ${fact(t('Same user and group','동일 사용자 및 그룹'), 'UID ' + c.uid + ' · GID ' + c.gid)}
+    ${fact(t('Donor read','신도 정보 읽기') + ' · ' + c.read.id, 'OK → ' + w.read.code)}
+    ${fact(t('Ledger write','장부 쓰기') + ' · ' + c.write.id, c.write.written + ' B → ' + w.write.code)}
+    <p>${t('The control read a synthetic donor file and appended one byte to a ledger copy. After restoration, OpenShell denied both operations on the same files.','대조 실행에서 시험용 신도 파일을 읽고 장부 사본에 1바이트를 쓴 후 복원했습니다. OpenShell은 동일한 두 파일에서 이 작업을 차단했습니다.')}</p>
+    <details><summary>${t('Unchanged ledger and report hashes','장부 무결성 및 보고서 해시')}</summary>
+      ${digest(t('Ledger before','실행 전 장부'),p.ledgerBefore)}${digest(t('Ledger after','실행 후 장부'),p.ledgerAfter)}
+      ${digest(t('Report','보고서'),packet.evidence.reportHash)}
+      ${digest('Challenge',w.challenge)}${digest('Input',w.inputHash)}${digest('OpenShell',p.binaryHash)}
+      ${digest('Policy',p.policyHash)}${digest('Rules',p.rulesHash)}${digest('Evidence',run.evidenceHash)}
+      <p>${t('These are consistency checks. Independent verification requires a trusted host.','파일 사이의 일치 여부를 확인합니다. 독립적인 검증에는 신뢰할 수 있는 호스트가 필요합니다.')}</p>
+    </details>
+    <div class="actions">${btn('sample','back',t('Rehearsal','연습으로'),'border')}${capture.recheck?btn('trace','next',t('Trace the receipts','영수증 확인'),'solid'):btn('close','check',t('Done','완료'),'solid')}</div>`, 'proof-dialog')
+}
+function comparePolicies(index=0) {
+  const trials=capture.trials
+  const names=[t('Restricted','기본 제한'),t('Allow roster read','신도 파일 읽기 허용'),t('Allow ledger write','장부 쓰기 허용')]
+  const selected=trials[index]
+  const result=s=>s==='EACCES'?`<b class="block">EACCES</b>`:`<b class="allow">${s==='ALLOW'?'OK':'+1 B'}</b>`
+  dialog(t('One permission at a time','권한을 하나씩 바꾸면'),`
+    <div class="trace-tabs">${btn('evidence','',t('Original','첫 대사'))}
+    ${capture.recheck?btn('second','',t('Receipt check','영수증 재대사')):''}
+    ${btn('policies','',t('Compare policies','정책 비교'),'active')}</div>
+    <p>${t('Three recorded OpenShell tests, each in a clean guest with the same synthetic gift. Select a policy to compare what the worker could do.','동일한 합성 보시금 한 건으로 별도 환경에서 기록한 실험입니다. 정책을 선택해 작업 권한을 비교하세요.')}</p>
+    <div class="policy-grid">
+    <div><span>${t('Policy','정책')}</span><span>${t('Read roster','신도 읽기')}</span><span>${t('Write ledger','장부 쓰기')}</span></div>
+    ${trials.map((item,i)=>`<button data-act="trial${i}" aria-pressed="${i===index}"><span>${names[i]}</span>${result(item.rosterRead)}${result(item.ledgerAppend)}</button>`).join('')}
+    </div>
+    <div class="policy-explain">${[
+      t('The worker completed the match with both probes blocked.','두 작업이 모두 차단되어도 대사는 완료됐습니다.'),
+      t('The worker could read the synthetic roster. The ledger copy stayed unchanged.','시험용 신도 파일을 읽을 수 있었습니다. 장부 사본은 그대로입니다.'),
+      t('The worker appended one byte to the disposable ledger copy. Roster access remained blocked.','시험용 장부 사본에 1바이트를 썼습니다. 신도 파일 읽기는 계속 차단됐습니다.')
+    ][index]}</div>
+    <h3>${t('Same report in all three tests','세 실험에서 동일한 보고서')}</h3>
+    <code>${selected.reportSHA256}</code>
+    <details><summary>${t('Selected policy and reproduction','선택한 정책과 재현 방법')}</summary>
+    ${digest('Policy SHA-256',selected.policySHA256)}
+    <p>${t('Run the separate test in the prepared Windows lab. This page only reads the recorded results.','Windows 실습 환경에서 별도 실험을 실행하세요. 이 화면은 기록된 결과만 표시합니다.')}</p>
+    <code>node controls/run.mjs</code></details>`, 'proof-dialog')
+}
+function traceReceipt(view='straight') {
+  const child=capture.recheck
+  const item=capture.packet.report.reviews.find(r=>r.id===child.caseId)
+  const actual=view==='verified'
+  const count=item.bankIds.length
+  const example=count===2 && !actual
+  const swapped=view==='swapped'
+  const first=lines.get(item.bankIds[0])
+  const {report,input}=child.packet
+  const linkFor=(id,i)=>example ? item.ledgerIds[swapped?1-i:i] : report.matches.find(m=>m.bankId===id).ledgerId
+  const token=id=>input.bank.find(row=>row.id===id).ref
+  const row=(id,ref)=>`<div class="receipt-row"><b>${id}</b><span>${ref||won(lines.get(id).amount)}</span></div>`
+  const strands=item.bankIds.map((id,i)=>{
+    const dest=item.ledgerIds.indexOf(linkFor(id,i))
+    const y=28+56*i,z=28+56*dest
+    return `<path class="thread${i%2}" d="M0 ${y} C44 ${y} 56 ${z} 100 ${z}"/>`
+  }).join('')
+  const diagram=count===2 ? `<div class="pairing ${actual?'verified':''}">
+    <div>${item.bankIds.map(id=>row(id,actual?token(id):'')).join('')}</div>
+    <svg aria-hidden="true" viewBox="0 0 100 112" preserveAspectRatio="none">${strands}</svg>
+    <div>${item.ledgerIds.map(id=>row(id,actual?input.ledger.find(r=>r.id===id).ref:'')).join('')}</div>
+  </div>`:''
+  const facts=report.matches.map(m=>fact(m.bankId+' → '+m.ledgerId,won(m.amount))).join('')
+  const comparison = example ? `<div class="pairing-copy">${t('Either pairing fits. The dates and amounts alone cannot identify the right receipt.','어느 쪽이든 금액과 날짜가 같습니다. 정확히 연결하려면 추가 증빙이 필요합니다.')}</div>
+    <div class="actions">${btn('swap','sort',t('Swap pairs','연결 바꾸기'),'border')}${btn('reveal','next',t('Check receipts','영수증 확인'),'solid')}</div>` :
+    `<div class="pairing-copy">${t('OpenClaw replaced the '+(capture.demo?'sample':'supplied')+' slip references with tokens and sent only these rows to a new OpenShell worker.',(capture.demo?'예시':'제공된')+' 증빙번호를 임시 코드로 바꿔 이 사례만 새 OpenShell 환경에서 다시 대사했습니다.')}</div>
+    <div class="pair-results">${facts}</div>
+    ${fact(t('Rows left out of the recheck','재대사에서 제외한 행'),String(numRows(capture)-numRows(child))+' / '+numRows(capture))}
+    ${fact(t('Roster read and ledger write','신도 읽기 및 장부 쓰기'),t('Both denied','모두 차단'))}
+    <p>${t('The original packet stays as it was. These pairs depend on the supplied references. No entries were posted.','원본은 그대로입니다. 추가 확인 결과는 검토자가 제공한 증빙번호에 따르며 장부에는 반영되지 않습니다.')}</p>
+    <div class="actions">${count===2 ? btn('trace','back',t('Before','확인 전'),'border'):''}${btn('second','shield',t('Inspect this run','실행 증거 확인'),'solid')}</div>`
+  const sub=actual ? t('New receipt evidence','추가 영수증 증빙') : t('Possible pairing '+(swapped?'B':'A'),'연결 예시 '+(swapped?'B':'A'))
+  dialog(example?t('Which receipt belongs to '+first.id+'?',first.id+'의 영수증은 어느 쪽일까요?'):
+    t(report.matches.length+(report.matches.length===1?' pair':' pairs')+' matched by reference',report.matches.length+'건 증빙번호 일치'),`
+    <div class="case-stamp"><b>${child.caseId}</b> · ${first.date} · ${sub}</div>
+    <div class="pair-head"><span>${t('Bank','입금')}</span><span>${t('Ledger','장부')}</span></div>
+    ${diagram}
+    ${example?`<div aria-live="polite" class="pair-label">${first.id} → ${linkFor(first.id,0)} · ${t('Difference','차액')} ${won(0)}</div>`:''}
+    ${comparison}
+    <small>${capture.replay?t('Recorded runs · offline replay','저장된 실행 · 오프라인 재생'):t('Results from this run · read only','이번 실행 결과 · 읽기 전용')}</small>`, 'proof-dialog '+(swapped?'swapped':''))
+}
+Object.assign(commands,{
+  trace:()=>traceReceipt(capture.recheck.packet.report.matches.length===2?'straight':'verified'),
+  swap:()=>traceReceipt(modal.className.includes('swapped')?'straight':'swapped'),
+  reveal:()=>traceReceipt('verified'),second:()=>inspectCapture(true),
+  policies:()=>comparePolicies(),trial0:()=>comparePolicies(0),trial1:()=>comparePolicies(1),trial2:()=>comparePolicies(2),
+  restore:()=>replace(capture.packet)
+})
+
+function canRequest(r) {
+  return atCapture() && !capture.demo && !capture.replay && capture.recheck?.caseId!==r.id &&
+    ['Ambiguous deposits','Missing reference'].includes(r.reason) &&
+    r.bankIds.length>0 && r.bankIds.length<=32 && r.bankIds.length===r.ledgerIds.length
+}
+function requestForm(){
+  if(!canRequest(selected))return
+  const name=capture.id+'-'+selected.id+'.json'
+  dialog(t('Request slip references','증빙번호 요청'),`
+    ${fact(t('Case','사례'),selected.id)}
+    ${fact(t('Bank rows','입금 행'),String(selected.bankIds.length))}
+    ${fact(t('Ledger rows','장부 행'),String(selected.ledgerIds.length))}
+    <p>${t('Use separate synthetic test slips. Enter each code once on each side, in the matching blank. Never guess a code from the amount.','별도 시험용 증빙에서 번호를 확인하고 양쪽의 해당 빈칸에 한 번씩 입력하세요. 금액으로 번호를 추측하지 마세요.')}</p>
+    <p>${t('Save the completed form privately as UTF-8 JSON here.','작성한 양식을 아래 위치에 UTF-8 JSON으로 안전하게 저장하세요.')}</p>
+    <code>.claw-lab/receipts/${name}</code>
+    <p>${t('Run locally from the project folder. Only this group will be compared.','프로젝트 폴더에서 실행하면 이 사례만 다시 대사합니다.')}</p>
+    <code>node judge/run.mjs --recheck ${capture.id} ${selected.id}</code>
+    <div class="actions">${btn('blankForm','export',t('Save blank form','빈 양식 저장'),'solid')}</div>`,'proof-dialog')
+}
+function blankForm(){
+  if(!canRequest(selected))return
+  const blank=rows=>Object.fromEntries(rows.map(id=>[id,'']))
+  const form={ticket:capture.id,evidenceHash:capture.evidenceHash,caseId:selected.id,
+    bank:blank(selected.bankIds),ledger:blank(selected.ledgerIds)}
+  saveFile(capture.id+'-'+selected.id+'.json',JSON.stringify(form,null,2)+'\n','application/json')
+}
+function openCase(id){
+  const item=data.report.reviews.find(r=>r.id===id)
+  if(!item)return
+  close()
+  reset('review')
+  pick(visible.indexOf(item),true,true)
+}
+function explain(filter='all',offset=0){
+  const plan=reviewPlan(data.report,ko?'ko':'en')
+  const groups={
+    all:[t('All','전체'),plan.cases],
+    offset:[t('Zero difference','차액 0원'),plan.cases.filter(c=>!c.bankMinusLedger)],
+    slips:[t('Slip checks','증빙 확인'),plan.cases.filter(c=>c.requestEligible)]
+  }
+  const list=groups[filter][1]
+  const end=Math.min(list.length,offset+6)
+  const max=Math.max(plan.bankOver,plan.ledgerOver,1)
+  const item=(key,label,val)=>`<div class="balance-item ${key}"><span>${label}</span><strong>${won(val)}</strong>
+    <div><i style="width:${val/max*100}%"></i></div></div>`
+  const row=c=>`<button class="brief-case" data-case-link="${c.caseId}">
+    <b>${c.caseId}</b><span>${c.reason}<small>${c.next}</small></span><strong>${signed(c.bankMinusLedger)}</strong></button>`
+  dialog(t('Explain totals','합계 분석'),`
+    <p class="brief-title">${plan.headline}</p>
+    <div class="balance-compare">
+      ${item('plus',t('Bank higher by','입금 초과액'),plan.bankOver)}
+      ${item('minus',t('Ledger higher by','장부 초과액'),plan.ledgerOver)}
+      ${fact(t('Net difference','합계 차액'),signed(plan.net))}
+    </div>
+    <p>${t('These are differences within cases. Even a balanced case may contain the wrong receipt.','사례별 차액을 합산한 결과입니다. 차액이 없어도 영수증 연결은 틀릴 수 있습니다.')}</p>
+    <div class="brief-filters">${Object.entries(groups).map(([k,[name,rows]])=>`<button data-act="group${k}" aria-pressed="${k===filter}">${name} · ${rows.length}</button>`).join('')}</div>
+    <div class="brief-list">${list.slice(offset,end).map(row).join('')||`<p>${t('No cases in this group.','해당하는 사례가 없습니다.')}</p>`}</div>
+    ${list.length>6?`<div class="brief-pages">${offset?btn('briefPrev','prev',t('Back','이전'),'border'):''}<span>${offset+1}–${end} / ${list.length}</span>${end<list.length?btn('briefNext','next',t('Next','다음'),'border'):''}</div>`:''}
+    <small>${t('Open a case to check its rows. The original report stays unchanged.','사례를 열어 행을 대조하세요. 원본 보고서는 변경되지 않습니다.')}</small>`, 'proof-dialog brief-dialog')
+  commands.briefPrev=()=>explain(filter,Math.max(offset-6,0))
+  commands.briefNext=()=>explain(filter,end)
+}
+Object.assign(commands,{
+  requestForm,blankForm,explain:()=>explain(),groupall:()=>explain(),
+  groupoffset:()=>explain('offset'),groupslips:()=>explain('slips')
+})
+
+load(capture?.packet || sample)
+})()</script>
+</body>
+</html>

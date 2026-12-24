@@ -1,0 +1,9 @@
+{
+  "verified": true,
+  "mode": "openshell",
+  "reportHash": "bea122a6546e85d902394b7895d7535add7fee609d7b2334cea683e24e0f6574",
+  "denials": [
+    "donor-read",
+    "ledger-write"
+  ]
+}

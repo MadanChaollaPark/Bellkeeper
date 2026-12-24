@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-SCRIPT_DIGEST'; form-action 'none'; base-uri 'none'">
+<title>Bellkeeper · Check-in</title><style>
+*{box-sizing:border-box}body{color:#103e35;background:#f8f4e8;font:17px/1.55 "Segoe UI",sans-serif;margin:0}
+main{max-width:740px;margin:4vh auto;padding:20px 24px}small{color:#984221;text-transform:uppercase;letter-spacing:2px;font-weight:700}
+h1{font:44px/1.12 Georgia,serif;margin:42px 0 10px}button{padding:12px;color:inherit;background:white;border:1px solid #aec8bc;border-radius:12px;cursor:pointer;font:inherit;font-weight:600}
+#lang{float:right;font-size:15px;padding:8px}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px;margin:26px 0}
+section button{font-size:25px;min-height:85px;font-variant-numeric:tabular-nums}button[aria-pressed=true],#save{background:#134e42;color:white}
+button[aria-pressed=true]:before{content:"✓ ";color:#ffdf97}footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;position:sticky;bottom:0;background:#f8f4e8;gap:12px;padding:16px 0}
+output{font-weight:bold}#save:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid #c65821;outline-offset:2px}</style></head>
+<body><main data-key="KEY_HERE"><button id="lang"></button><small></small><h1 id="title"></h1><p></p><section>CELLS_HERE</section><footer><output aria-live="polite"></output><button id="save"></button></footer></main>
+<script>SCRIPT_HERE</script></body></html>

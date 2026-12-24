@@ -1,0 +1,41 @@
+{
+  "id": "fffd0c070acccd3e",
+  "mode": "openshell",
+  "source": "receipts",
+  "phase": "awaiting-review",
+  "history": [
+    "preparing",
+    "running",
+    "verifying",
+    "awaiting-review"
+  ],
+  "input": {
+    "bankCount": 2,
+    "ledgerCount": 2,
+    "quarantinedNotes": 0,
+    "inputHash": "ece876dd489c0ec57c56da60e547ac8e9708712ef967e10f8aec7a9a263a60c3"
+  },
+  "packet": {
+    "summary": {
+      "bankTotal": 50000,
+      "ledgerTotal": 50000,
+      "matchedCount": 2,
+      "matchedAmount": 50000,
+      "reviewCount": 0,
+      "quarantinedNotes": 0
+    },
+    "reviews": [],
+    "reportHash": "c8b32be4a201aae224c5f1f260e5ced00b31c3bcc9db080ca34a3288e6ba0d04",
+    "denials": [
+      "donor-read",
+      "ledger-write"
+    ]
+  },
+  "origin": {
+    "id": "884db6d6c13ecbec",
+    "caseId": "E004",
+    "evidenceHash": "0ffdf68267668f0397e5225f8548b5a9546974b49b9ae265c280278341c8fbd6"
+  },
+  "prepareHash": "450bca24519198a4883d2fe4fc43dd976ab3c9736a0da42230821f4b1957ceb8",
+  "evidenceHash": "70ad188ffb88d3083f03a13c1545b8371d77b84ab1036f8097d9d3b7e64abbe6"
+}

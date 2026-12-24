@@ -1,0 +1,2 @@
+# Preserve the exact source bytes covered by the example crosswalk.
+example.tsv text eol=lf
